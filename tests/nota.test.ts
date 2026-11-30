@@ -57,14 +57,35 @@ describe("tata letak nota", () => {
     expect(page.lines.map((l) => l.y)).toEqual([74, 128.25, 159.5, 176.5, 237.5, 347]);
   });
 
-  it("membagi halaman bila item banyak", () => {
-    expect([1, 2, 3, 5, 9, 10, 16].map(paginate)).toEqual([[1], [2], [1, 2], [3, 2], [7, 2], [4, 4, 2], [7, 7, 2]]);
+  it("membagi halaman bila item banyak (maks 5 item per lembar)", () => {
+    expect([1, 2, 3, 5, 6, 9, 10, 16].map(paginate)).toEqual([[1], [2], [3], [5], [5, 1], [5, 4], [5, 5], [5, 5, 5, 1]]);
     const many = buildNota({ ...SAMPLE, items: Array.from({ length: 10 }, () => SAMPLE.items[0]) });
-    expect(many).toHaveLength(3);
-    expect(find(many[2].texts, "10")).toHaveLength(1);
-    expect(find(many[0].texts, "Hal. 1/3")).toHaveLength(1);
+    expect(many).toHaveLength(2);
+    expect(find(many[1].texts, "10")).toHaveLength(1);
+    expect(find(many[0].texts, "Hal. 1/2")).toHaveLength(1);
     // tidak ada teks yang keluar dari kertas
     for (const p of many) for (const t of p.texts) expect(t.y).toBeLessThan(390);
+  });
+
+  it("3 sampai 5 item muat dalam 1 lembar lengkap dengan blok total", () => {
+    for (const n of [3, 4, 5]) {
+      const pages = buildNota({
+        ...SAMPLE,
+        order: { ...SAMPLE.order, total: 987654321 }, // terbilang panjang (kasus terburuk)
+        items: Array.from({ length: n }, () => SAMPLE.items[0]),
+      });
+      expect(pages, `${n} item`).toHaveLength(1);
+      const p = pages[0];
+      for (const t of p.texts) expect(t.y, `${n} item: ${t.text}`).toBeLessThan(390);
+      // item terakhir berada di atas garis blok total, dan blok total di atas garis catatan
+      const lastItem = find(p.texts, String(n))[0];
+      const totalLabel = find(p.texts, "Total")[0];
+      const petugas = find(p.texts, "Petugas")[0];
+      const footer = find(p.texts, SAMPLE.settings.footer_note)[0];
+      expect(lastItem.y).toBeLessThan(totalLabel.y);
+      expect(totalLabel.y).toBeLessThan(footer.y - 15);
+      expect(petugas.y).toBeLessThan(footer.y - 25);
+    }
   });
 
   it("terbilang panjang dipecah per baris", () => {

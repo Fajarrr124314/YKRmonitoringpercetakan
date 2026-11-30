@@ -12,8 +12,12 @@ const GRAY = "#808080";
 const LIGHT = "#c0c0c0";
 const ROW = 27; // tinggi 1 item (2 baris)
 const LINE = 13.5; // jarak antar baris
-export const FULL_PAGE_ITEMS = 7; // halaman tanpa blok total
-export const LAST_PAGE_ITEMS = 2; // halaman terakhir (dengan blok total & catatan)
+// Mode rapat: dipakai bila halaman terakhir berisi 3-5 item agar blok total tetap muat 1 lembar
+const ROW_COMPACT = 21;
+const LINE_COMPACT = 10; // jarak baris dalam 1 item (mode rapat)
+const TOTAL_LINE_COMPACT = 12; // jarak baris blok total (mode rapat)
+export const MAX_ITEMS_PER_PAGE = 5; // maksimal item dalam 1 lembar (portrait maupun landscape)
+export const NORMAL_LAST_PAGE_ITEMS = 2; // sampai 2 item: jarak asli persis seperti nota contoh
 
 export type NotaText = {
   x: number; // kiri (align left) atau kanan (align right)
@@ -47,15 +51,11 @@ export type NotaData = {
   printedAt: string | Date;
 };
 
-/** Bagi item ke beberapa halaman. Halaman terakhir maks 2 item (ada blok total). */
+/** Bagi item ke beberapa halaman: maksimal 5 item per lembar, sisa di lembar terakhir. */
 export function paginate(n: number): number[] {
-  if (n <= LAST_PAGE_ITEMS) return [n];
-  const pages = 1 + Math.ceil((n - LAST_PAGE_ITEMS) / FULL_PAGE_ITEMS);
-  const last = Math.min(LAST_PAGE_ITEMS, n - (pages - 1));
-  const rest = n - last;
-  const base = Math.floor(rest / (pages - 1));
-  const extra = rest % (pages - 1);
-  return [...Array.from({ length: pages - 1 }, (_, i) => base + (i < extra ? 1 : 0)), last];
+  if (n <= MAX_ITEMS_PER_PAGE) return [n];
+  const pages = Math.ceil(n / MAX_ITEMS_PER_PAGE);
+  return Array.from({ length: pages }, (_, i) => Math.min(MAX_ITEMS_PER_PAGE, n - i * MAX_ITEMS_PER_PAGE));
 }
 
 // Lebar huruf Helvetica/Arial Bold (per 1000 em) untuk memecah teks terbilang
@@ -95,6 +95,10 @@ export function buildNota(d: NotaData): NotaPage[] {
     };
     const line = (x1: number, x2: number, y: number, color = GRAY) => lines.push({ x1, x2, y, color });
     const isLast = pi === sizes.length - 1;
+    // Mode rapat hanya untuk lembar terakhir berisi 3-5 item (agar blok total tetap muat 1 lembar)
+    const compact = isLast && count > NORMAL_LAST_PAGE_ITEMS;
+    const row = compact ? ROW_COMPACT : ROW;
+    const itemLine = compact ? LINE_COMPACT : LINE;
 
     // ---- Kop ----
     t(120.5, 30.9, d.settings.business_name, 12, { bold: true, maxWidth: 410 });
@@ -135,7 +139,7 @@ export function buildNota(d: NotaData): NotaPage[] {
     line(20, 573.5, 176.5);
 
     d.items.slice(start, start + count).forEach((it, i) => {
-      const y = 186.7 + ROW * i;
+      const y = 186.7 + row * i;
       t(37.83, y, String(start + i + 1), 8.5, { align: "right" });
       t(44.5, y, it.product_code, 8.5, { maxWidth: 100 });
       t(148, y, it.description || "-", 8.5, { maxWidth: 108 });
@@ -145,12 +149,45 @@ export function buildNota(d: NotaData): NotaPage[] {
       t(445.48, y, money2(it.design_fee), 8.5, { align: "right" });
       t(503.98, y, money(it.other_fee), 8.5, { align: "right" });
       t(571.48, y, money(it.subtotal), 8.5, { align: "right" });
-      t(44.5, y + LINE, it.product_name, 8.5, { maxWidth: 100 });
-      t(148, y + LINE, it.notes || "-", 8.5, { maxWidth: 108 });
+      t(44.5, y + itemLine, it.product_name, 8.5, { maxWidth: 100 });
+      t(148, y + itemLine, it.notes || "-", 8.5, { maxWidth: 108 });
     });
 
     if (!isLast) {
       t(567.5, 385, "Bersambung ke halaman berikutnya...", 7, { align: "right" });
+    } else if (compact) {
+      // ---- Blok total versi rapat (3-5 item dalam 1 lembar) ----
+      const L = 176.5 + row * count + 5;
+      const y0 = L + 11;
+      line(20, 573.5, L);
+
+      const words = wrapBold(terbilang(o.total), 8.5, 270);
+      words.forEach((s, i) => t(21.5, y0 + i * 10.5, s, 8.5, { bold: true }));
+
+      const mid: [string, number][] = [
+        ["Total Transaksi", o.subtotal], ["Diskon", o.discount], ["PPN", o.tax], ["Biaya Lain", o.other_cost], ["Total", o.total],
+      ];
+      mid.forEach(([label, v], i) => {
+        t(300.5, y0 + TOTAL_LINE_COMPACT * i, label);
+        t(423, y0 + TOTAL_LINE_COMPACT * i, money2(v), 8.5, { align: "right" });
+      });
+      const right: [string, string][] = [
+        ["Uang Muka", money2(o.down_payment)], ["Tunai", money2(o.cash_paid)], ["Non Tunai", money2(o.noncash_paid)],
+        ["Ref", o.payment_ref], ["Sisa/Kekurangan", money2(due)],
+      ];
+      right.forEach(([label, v], i) => {
+        t(440, y0 + TOTAL_LINE_COMPACT * i, label);
+        t(571.5, y0 + TOTAL_LINE_COMPACT * i, v, 8.5, { align: "right", maxWidth: 80 });
+      });
+
+      // Tanda tangan di bawah terbilang, ruang tanda tangan sampai garis catatan
+      const sigY = y0 + Math.max(words.length, 2) * 10.5 + 4;
+      t(21.5, sigY, "Petugas");
+      t(134, sigY - 1.65, "Penerima");
+      const F = L + 72;
+      line(20, 569, F, LIGHT);
+      t(21.5, F + 9.5, d.settings.footer_note, 8.5, { maxWidth: 545 });
+      t(21.5, F + 20, d.settings.thanks_note, 8.5, { maxWidth: 545 });
     } else {
       const L = 176.5 + ROW * count + 7;
       const y0 = L + 12.2;
