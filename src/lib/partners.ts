@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 
@@ -73,9 +74,11 @@ export async function getPartnersList(): Promise<Partner[]> {
 }
 
 /**
- * Mendapatkan data cabang aktif dari cookie saat ini
+ * Mendapatkan data cabang aktif dari cookie saat ini.
+ * Dibungkus cache() agar hanya query ke database 1 kali per request,
+ * dipakai bersama oleh layout.tsx dan page.tsx secara instan.
  */
-export async function getActivePartner(): Promise<Partner | null> {
+export const getActivePartner = cache(async function getActivePartner(): Promise<Partner | null> {
   const cookieStore = await cookies();
   const partnerId = cookieStore.get(COOKIE_NAME)?.value;
 
@@ -100,7 +103,7 @@ export async function getActivePartner(): Promise<Partner | null> {
     pin: isPinEnabled(rawPin) ? rawPin : "",
     hasPin: isPinEnabled(rawPin),
   };
-}
+});
 
 /**
  * Mengatur cookie cabang aktif setelah verifikasi PIN berhasil
