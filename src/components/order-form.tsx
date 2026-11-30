@@ -390,7 +390,7 @@ export function OrderForm({
                   <input
                     type="number"
                     min={r.unit_dim === "mm" ? 1 : r.unit_dim === "cm" ? 0.1 : 0.01}
-                    step={r.unit_dim === "mm" ? 1 : r.unit_dim === "cm" ? 0.5 : 0.01}
+                    step="any"
                     value={r.width}
                     required
                     className="input font-mono"
@@ -417,7 +417,7 @@ export function OrderForm({
                   <input
                     type="number"
                     min={r.unit_dim === "mm" ? 1 : r.unit_dim === "cm" ? 0.1 : 0.01}
-                    step={r.unit_dim === "mm" ? 1 : r.unit_dim === "cm" ? 0.5 : 0.01}
+                    step="any"
                     value={r.height}
                     required
                     className="input font-mono"
