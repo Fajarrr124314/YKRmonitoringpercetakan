@@ -83,10 +83,10 @@ export function Sidebar({ partner }: { partner?: Partner }) {
           </div>
           <div className="min-w-0">
             <div className="truncate text-xs font-bold text-slate-900 leading-tight">
-              Percetakan Sakinah
+              Percetakan
             </div>
             <div className="truncate text-[10px] font-semibold text-indigo-600">
-              Monitoring System
+              Monitoring Sistem
             </div>
           </div>
         </Link>
@@ -146,8 +146,8 @@ export function Sidebar({ partner }: { partner?: Partner }) {
                     />
                   </div>
                   <div>
-                    <h3 className="text-xs font-bold text-slate-900">Percetakan Sakinah</h3>
-                    <p className="text-[10px] text-indigo-600 font-semibold">Monitoring System</p>
+                    <h3 className="text-xs font-bold text-slate-900">Percetakan</h3>
+                    <p className="text-[10px] text-indigo-600 font-semibold">Monitoring Sistem</p>
                   </div>
                 </div>
                 <button
@@ -295,7 +295,7 @@ export function Sidebar({ partner }: { partner?: Partner }) {
               <button
                 type="button"
                 onClick={toggleSidebar}
-                title="Percetakan Sakinah - Klik untuk perluas sidebar"
+                title="Percetakan Monitoring Sistem - Klik untuk perluas sidebar"
                 className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl bg-white border border-slate-200/90 p-1 shadow-2xs hover:border-blue-300 hover:bg-blue-50/50 transition-all group cursor-pointer"
               >
                 <img
@@ -316,10 +316,10 @@ export function Sidebar({ partner }: { partner?: Partner }) {
                   </div>
                   <div className="min-w-0">
                     <div className="truncate text-xs font-bold text-slate-900 leading-tight">
-                      Percetakan Sakinah
+                      Percetakan
                     </div>
                     <div className="truncate text-[10px] font-semibold text-indigo-600 mt-0.5">
-                      Monitoring System
+                      Monitoring Sistem
                     </div>
                   </div>
                 </Link>

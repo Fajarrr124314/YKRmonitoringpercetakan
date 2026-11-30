@@ -6,7 +6,7 @@ import { Building2 } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Pilih Cabang | Percetakan Sakinah",
+  title: "Pilih Cabang | Percetakan Monitoring Sistem",
 };
 
 export default async function HomePage() {
@@ -26,10 +26,10 @@ export default async function HomePage() {
           </div>
           <div>
             <div className="text-xs font-bold text-slate-900 leading-tight">
-              Percetakan Sakinah
+              Percetakan
             </div>
             <div className="text-[10px] font-semibold text-indigo-600">
-              Sistem Monitoring &amp; Penagihan
+              Monitoring Sistem
             </div>
           </div>
         </div>
@@ -63,7 +63,7 @@ export default async function HomePage() {
 
       {/* Footer Note */}
       <div className="w-full max-w-5xl mx-auto border-t border-slate-200/80 pt-4 pb-2 text-center text-[11px] text-slate-400">
-        Percetakan Sakinah · Karawang, Jawa Barat · Sistem Monitoring &amp; Penagihan Berkala per Cabang
+        Percetakan Monitoring Sistem · Karawang, Jawa Barat · Penagihan Berkala per Cabang
       </div>
     </div>
   );
