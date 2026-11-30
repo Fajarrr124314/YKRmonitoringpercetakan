@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { buildNota } from "@/lib/nota-layout";
 import { NotaPdf } from "@/lib/nota-pdf";
 import { getOrderFull, toNotaData } from "@/lib/orders";
+import { getNotaLogo } from "@/lib/nota-logo-store";
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -18,7 +19,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const pages = buildNota(toNotaData(full));
   const baseName = full.order.order_no ?? `order-${full.order.id.slice(0, 8)}`;
   const filename = `${baseName}-${orientation}.pdf`;
-  const buf = await renderToBuffer(NotaPdf({ pages, title: filename, orientation }));
+  const logo = await getNotaLogo();
+  const buf = await renderToBuffer(
+    NotaPdf({ pages, title: filename, orientation, logoSrc: logo.custom ? logo.src : undefined })
+  );
 
   return new Response(new Uint8Array(buf), {
     headers: {

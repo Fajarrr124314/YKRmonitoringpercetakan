@@ -27,7 +27,7 @@ function textStyle(t: NotaText): React.CSSProperties {
 
 const PORTRAIT_SCALE = 0.817;
 
-export function NotaHtml({ pages }: { pages: NotaPage[] }) {
+export function NotaHtml({ pages, logoSrc }: { pages: NotaPage[]; logoSrc?: string }) {
   const [orientation, setOrientation] = useState<"landscape" | "portrait">("landscape");
 
   return (
@@ -103,7 +103,7 @@ export function NotaHtml({ pages }: { pages: NotaPage[] }) {
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={NOTA_LOGO}
+                  src={logoSrc ?? NOTA_LOGO}
                   alt="Logo"
                   style={{
                     position: "absolute",
@@ -111,6 +111,8 @@ export function NotaHtml({ pages }: { pages: NotaPage[] }) {
                     top: pt(p.logo.y),
                     width: pt(p.logo.w),
                     height: pt(p.logo.h),
+                    // Logo upload: jaga proporsi (tidak gepeng), rata kiri di kotak logo
+                    ...(logoSrc ? { objectFit: "contain" as const, objectPosition: "left center" } : {}),
                   }}
                 />
                 {p.lines.map((l, j) => (

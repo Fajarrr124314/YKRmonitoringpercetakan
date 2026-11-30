@@ -2,6 +2,8 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { createClient } from "@/lib/supabase/server";
 import { buildNota, type NotaPage } from "@/lib/nota-layout";
 import { NotaPdf } from "@/lib/nota-pdf";
+import { getNotaLogo } from "@/lib/nota-logo-store";
+import { getActivePartnerId } from "@/lib/partners";
 import type { OrderItem, OrderWithRefs, Settings } from "@/lib/types";
 
 export async function GET(req: Request) {
@@ -21,6 +23,10 @@ export async function GET(req: Request) {
     .neq("status", "batal")
     .neq("status", "draft")
     .order("order_date", { ascending: true });
+
+  // Hanya nota milik cabang yang sedang aktif
+  const activePartnerId = await getActivePartnerId();
+  if (activePartnerId) query = query.eq("customer_id", activePartnerId);
 
   if (start) query = query.gte("order_date", start);
   if (end) query = query.lte("order_date", end);
@@ -79,7 +85,10 @@ export async function GET(req: Request) {
   }
 
   const filename = `Semua-Nota-Faktur-${start ?? "all"}_sd_${end ?? "all"}-${orientation}.pdf`;
-  const buf = await renderToBuffer(NotaPdf({ pages: allPages, title: filename, orientation }));
+  const logo = await getNotaLogo();
+  const buf = await renderToBuffer(
+    NotaPdf({ pages: allPages, title: filename, orientation, logoSrc: logo.custom ? logo.src : undefined })
+  );
 
   return new Response(new Uint8Array(buf), {
     headers: {

@@ -112,4 +112,27 @@ describe("tata letak nota", () => {
       writeFileSync(process.env.NOTA_PDF_OUT, bufLandscape);
     }
   });
+
+  it("render PDF dengan logo upload (proporsional, tidak gepeng)", async () => {
+    const { renderToBuffer } = await import("@react-pdf/renderer");
+    const { NotaPdf } = await import("@/lib/nota-pdf");
+    const { NOTA_LOGO } = await import("@/lib/nota-logo");
+    const pages = buildNota(SAMPLE);
+
+    for (const orientation of ["landscape", "portrait"] as const) {
+      const buf = await renderToBuffer(NotaPdf({ pages, title: "logo-upload", orientation, logoSrc: NOTA_LOGO }));
+      expect(buf.subarray(0, 4).toString()).toBe("%PDF");
+    }
+  });
+
+  it("deteksi format logo dari isi file", async () => {
+    const { detectImageFormat } = await import("@/lib/image-format");
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+    const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
+    const gif = new TextEncoder().encode("GIF89a....");
+    expect(detectImageFormat(png)).toBe("png");
+    expect(detectImageFormat(jpg)).toBe("jpg");
+    expect(detectImageFormat(gif)).toBeNull();
+    expect(detectImageFormat(new Uint8Array())).toBeNull();
+  });
 });

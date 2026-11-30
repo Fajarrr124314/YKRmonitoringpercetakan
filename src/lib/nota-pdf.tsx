@@ -10,10 +10,13 @@ export function NotaPdf({
   pages,
   title,
   orientation = "landscape",
+  logoSrc,
 }: {
   pages: NotaPage[];
   title: string;
   orientation?: "landscape" | "portrait";
+  /** Logo upload (data URI). Kosong = logo bawaan. */
+  logoSrc?: string;
 }) {
   const isPortrait = orientation === "portrait";
 
@@ -36,13 +39,15 @@ export function NotaPdf({
           {/* Logo */}
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
           <Image
-            src={NOTA_LOGO}
+            src={logoSrc ?? NOTA_LOGO}
             style={{
               position: "absolute",
               left: p.logo.x * scale + offsetX,
               top: p.logo.y * scale + offsetY,
               width: p.logo.w * scale,
               height: p.logo.h * scale,
+              // Logo upload: jaga proporsi (tidak gepeng), rata kiri di kotak logo
+              ...(logoSrc ? { objectFit: "contain", objectPosition: "left center" } : {}),
             }}
           />
 

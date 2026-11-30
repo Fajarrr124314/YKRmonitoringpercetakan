@@ -2,13 +2,19 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import type { Settings } from "@/lib/types";
 import { ActionForm, SubmitButton } from "@/components/form";
-import { updateSettings } from "./actions";
+import { NotaLogoForm } from "@/components/nota-logo-form";
+import { NOTA_LOGO } from "@/lib/nota-logo";
+import { getNotaLogo, notaLogoHtmlSrc } from "@/lib/nota-logo-store";
+import { resetNotaLogoAction, updateSettings, uploadNotaLogoAction } from "./actions";
 
 export const metadata: Metadata = { title: "Pengaturan" };
 
 export default async function PengaturanPage() {
   const supabase = await createClient();
-  const { data } = await supabase.from("settings").select("*").eq("id", 1).single();
+  const [{ data }, logo] = await Promise.all([
+    supabase.from("settings").select("*").eq("id", 1).single(),
+    getNotaLogo(),
+  ]);
   const s = (data ?? {}) as Settings;
 
   return (
@@ -63,16 +69,14 @@ export default async function PengaturanPage() {
       </div>
 
       <div className="card">
-        <h2 className="mb-2 text-sm font-semibold">Mengganti Logo Nota</h2>
-        <p className="text-xs text-slate-600">
-          Untuk mengganti logo nota di server/lokal, jalankan perintah berikut dari terminal:
-        </p>
-        <pre className="mt-2 rounded bg-slate-900 p-2 font-mono text-xs text-slate-100">
-          npm run logo -- path/ke/logo-baru.jpg
-        </pre>
-        <p className="mt-2 text-xs text-slate-400">
-          Format: JPEG atau PNG. Logo akan otomatis di-bundle dalam bentuk base64 agar PDF &amp; cetak selalu tampil tanpa perlu koneksi internet.
-        </p>
+        <h2 className="mb-3 text-sm font-semibold">Logo Nota</h2>
+        <NotaLogoForm
+          key={logo.version ?? "bawaan"}
+          currentLogoSrc={notaLogoHtmlSrc(logo) ?? NOTA_LOGO}
+          isCustom={logo.custom}
+          uploadAction={uploadNotaLogoAction}
+          resetAction={resetNotaLogoAction}
+        />
       </div>
     </div>
   );

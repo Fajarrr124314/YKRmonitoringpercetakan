@@ -6,6 +6,7 @@ import { allowedTransitions, canEditOrder, paymentInfo, STATUS_ACTION } from "@/
 import { dateTime, rupiah } from "@/lib/format";
 import { buildNota } from "@/lib/nota-layout";
 import { getOrderFull, toNotaData } from "@/lib/orders";
+import { getNotaLogo, notaLogoHtmlSrc } from "@/lib/nota-logo-store";
 import type { OrderLog, OrderFile } from "@/lib/types";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { NotaHtml } from "@/components/nota-html";
@@ -44,6 +45,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   );
 
   const pages = order.status !== "draft" ? buildNota(toNotaData(full)) : null;
+  const logoSrc = pages ? notaLogoHtmlSrc(await getNotaLogo()) : undefined;
 
   return (
     <div className="space-y-6">
@@ -161,7 +163,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             <span className="text-xs text-slate-500">Tampilan sama dengan hasil cetak continuous form</span>
           </div>
           <div className="nota-wrap overflow-x-auto rounded-lg bg-slate-200 p-4">
-            <NotaHtml pages={pages!} />
+            <NotaHtml pages={pages!} logoSrc={logoSrc} />
           </div>
         </div>
       ) : (

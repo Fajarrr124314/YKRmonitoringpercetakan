@@ -14,6 +14,7 @@ import { NotaHtml } from "@/components/nota-html";
 import { buildNota, type NotaPage } from "@/lib/nota-layout";
 import { getBillingCycle } from "@/lib/cycles";
 import { getActivePartner } from "@/lib/partners";
+import { getNotaLogo, notaLogoHtmlSrc } from "@/lib/nota-logo-store";
 import {
   PlusCircle,
   Search,
@@ -87,12 +88,15 @@ export default async function OrdersPage({
 
   // Jika view = "nota", siapkan lembar continuous form untuk seluruh order yang terfilter
   let allContinuousPages: NotaPage[] = [];
+  let notaLogoSrc: string | undefined;
   if (view === "nota" && orders.length > 0) {
     const orderIds = orders.filter((o) => o.status !== "batal" && o.status !== "draft").map((o) => o.id);
-    const [{ data: itemsData }, { data: settingsData }] = await Promise.all([
+    const [{ data: itemsData }, { data: settingsData }, notaLogo] = await Promise.all([
       supabase.from("order_items").select("*").in("order_id", orderIds).order("position", { ascending: true }),
       supabase.from("settings").select("*").eq("id", 1).single<Settings>(),
+      getNotaLogo(),
     ]);
+    notaLogoSrc = notaLogoHtmlSrc(notaLogo);
 
     const items = (itemsData ?? []) as OrderItem[];
     const settings = (settingsData ?? {
@@ -373,7 +377,7 @@ export default async function OrdersPage({
             </div>
           ) : (
             <div className="nota-wrap space-y-6 overflow-x-auto rounded-lg bg-slate-200 p-4">
-              <NotaHtml pages={allContinuousPages} />
+              <NotaHtml pages={allContinuousPages} logoSrc={notaLogoSrc} />
             </div>
           )}
         </div>
