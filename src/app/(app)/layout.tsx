@@ -5,7 +5,7 @@ import { Sidebar } from "@/components/sidebar";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const activePartner = await getActivePartner();
 
-  // Jika belum memilih mitra / belum login PIN, arahkan ke portal kerjasama di root /
+  // Jika belum memilih cabang / belum login PIN, arahkan ke portal cabang di root /
   if (!activePartner) {
     redirect("/");
   }

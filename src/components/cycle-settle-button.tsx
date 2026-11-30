@@ -26,7 +26,7 @@ export function CycleSettleButton({
 
   const handleSettleConfirm = () => {
     const formData = new FormData();
-    formData.append("actor", "Pihak Mitra");
+    formData.append("actor", "Pihak Cabang");
     formData.append("payment_ref", `Pelunasan Periode (${cycleLabel})`);
 
     startTransition(async () => {

@@ -95,7 +95,7 @@ export function Sidebar({ partner }: { partner?: Partner }) {
           <button
             type="button"
             onClick={() => switchPartnerAction()}
-            title={`Ganti Mitra (Saat ini: ${partnerDisplayName})`}
+            title={`Ganti Cabang (Saat ini: ${partnerDisplayName})`}
             className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 transition"
           >
             <ArrowLeftRight className="h-3 w-3 text-slate-400" />
@@ -190,7 +190,7 @@ export function Sidebar({ partner }: { partner?: Partner }) {
               {/* Active Partner Info Box */}
               <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[10px] font-semibold text-blue-700 uppercase tracking-wider">Mitra Aktif:</span>
+                  <span className="text-[10px] font-semibold text-blue-700 uppercase tracking-wider">Cabang Aktif:</span>
                   <button
                     type="button"
                     onClick={() => switchPartnerAction()}
@@ -211,7 +211,7 @@ export function Sidebar({ partner }: { partner?: Partner }) {
                   <span>Penagihan Berkala</span>
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                  Kerjasama sistem pencatatan &amp; penagihan berkala percetakan.
+                  Pencatatan &amp; penagihan berkala per cabang.
                 </p>
               </div>
             </div>
@@ -380,18 +380,18 @@ export function Sidebar({ partner }: { partner?: Partner }) {
           </nav>
         </div>
 
-        {/* Desktop Bottom Section: Mitra Aktif & Toggle Expand/Collapse */}
+        {/* Desktop Bottom Section: Cabang Aktif & Toggle Expand/Collapse */}
         <div className="border-t border-slate-100 p-2 space-y-2">
           {/* Active Partner Box (DIPINDAHKAN KE BAWAH SIDEBAR) */}
           {!isCollapsed ? (
             <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-2.5">
               <div className="flex items-center justify-between text-[10px]">
-                <span className="font-semibold text-blue-700 uppercase tracking-wider">Mitra Aktif:</span>
+                <span className="font-semibold text-blue-700 uppercase tracking-wider">Cabang Aktif:</span>
                 <button
                   type="button"
                   onClick={() => switchPartnerAction()}
                   className="inline-flex items-center gap-1 font-bold text-blue-700 hover:underline cursor-pointer"
-                  title="Kembali ke Portal & Ganti Kerjasama"
+                  title="Kembali ke Portal & Ganti Cabang"
                 >
                   <ArrowLeftRight className="h-2.5 w-2.5" />
                   <span>Ganti</span>
@@ -407,7 +407,7 @@ export function Sidebar({ partner }: { partner?: Partner }) {
               <button
                 type="button"
                 onClick={() => switchPartnerAction()}
-                title={`Ganti Mitra (Saat ini: ${partnerDisplayName})`}
+                title={`Ganti Cabang (Saat ini: ${partnerDisplayName})`}
                 className="flex h-9 w-9 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 transition cursor-pointer"
               >
                 <ArrowLeftRight className="h-4 w-4" />
@@ -423,7 +423,7 @@ export function Sidebar({ partner }: { partner?: Partner }) {
                 <span className="truncate">Penagihan Berkala</span>
               </div>
               <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
-                Kerjasama penagihan berkala percetakan.
+                Penagihan berkala per cabang.
               </p>
             </div>
           ) : null}

@@ -23,7 +23,7 @@ export function isPinEnabled(pin: string | null | undefined): boolean {
 }
 
 /**
- * Mengambil daftar seluruh mitra kerjasama dari tabel customers
+ * Mengambil daftar seluruh cabang dari tabel customers
  */
 export async function getPartnersList(): Promise<Partner[]> {
   const supabase = await createClient();
@@ -34,33 +34,8 @@ export async function getPartnersList(): Promise<Partner[]> {
   ]);
 
   if (!customers || customers.length === 0) {
-    // Jika belum ada customer, buat default Yogya Grand Karawang
-    const { data: created } = await supabase
-      .from("customers")
-      .insert({
-        name: "YOGYA KARAWANG",
-        city: "Karawang",
-        province: "Jawa Barat",
-        phone: DEFAULT_PIN,
-      })
-      .select()
-      .single();
-
-    if (created) {
-      return [
-        {
-          id: created.id,
-          name: created.name,
-          city: created.city || "Karawang",
-          province: created.province || "Jawa Barat",
-          address: created.address || "",
-          pin: created.phone || DEFAULT_PIN,
-          hasPin: isPinEnabled(created.phone || DEFAULT_PIN),
-          orderCount: 0,
-          totalUnpaid: 0,
-        },
-      ];
-    }
+    // Belum ada cabang: portal hanya menampilkan kartu "Tambah Cabang".
+    // (Tidak dibuat otomatis lagi agar cabang yang sudah dihapus tidak muncul kembali.)
     return [];
   }
 
@@ -98,7 +73,7 @@ export async function getPartnersList(): Promise<Partner[]> {
 }
 
 /**
- * Mendapatkan data mitra aktif dari cookie saat ini
+ * Mendapatkan data cabang aktif dari cookie saat ini
  */
 export async function getActivePartner(): Promise<Partner | null> {
   const cookieStore = await cookies();
@@ -128,7 +103,7 @@ export async function getActivePartner(): Promise<Partner | null> {
 }
 
 /**
- * Mengatur cookie mitra aktif setelah verifikasi PIN berhasil
+ * Mengatur cookie cabang aktif setelah verifikasi PIN berhasil
  */
 export async function setActivePartnerCookie(partnerId: string) {
   const cookieStore = await cookies();
@@ -141,7 +116,15 @@ export async function setActivePartnerCookie(partnerId: string) {
 }
 
 /**
- * Menghapus cookie mitra aktif untuk beralih kerjasama
+ * ID cabang aktif dari cookie (tanpa query database)
+ */
+export async function getActivePartnerId(): Promise<string | null> {
+  const cookieStore = await cookies();
+  return cookieStore.get(COOKIE_NAME)?.value ?? null;
+}
+
+/**
+ * Menghapus cookie cabang aktif untuk beralih cabang
  */
 export async function clearActivePartnerCookie() {
   const cookieStore = await cookies();

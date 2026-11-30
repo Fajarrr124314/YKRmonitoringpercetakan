@@ -153,7 +153,7 @@ export default async function DashboardPage() {
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            Monitoring produksi, tagihan kerjasama pembayaran berkala, dan nota otomatis.
+            Monitoring produksi, tagihan cabang pembayaran berkala, dan nota otomatis.
           </p>
         </div>
 
