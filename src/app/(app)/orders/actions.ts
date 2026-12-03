@@ -60,7 +60,8 @@ export async function saveOrderAction(_prev: FormState, formData: FormData): Pro
   const intent = formData.get("intent");
   const submit = intent === "submit";
   const orderDateIso = fromLocalInput(parsed.data.order_date) ?? new Date().toISOString();
-  const dueAtIso = parsed.data.due_at ? fromLocalInput(parsed.data.due_at) : null;
+  const rawDueAt = String(formData.get("due_at") ?? parsed.data.due_at ?? "").trim();
+  const dueAtIso = rawDueAt ? fromLocalInput(rawDueAt) : null;
   const title = String(formData.get("title") ?? parsed.data.title).trim();
   const creatorName = String(formData.get("creator_name") ?? parsed.data.creator_name).trim() || "Designer";
   const notes = String(formData.get("notes") ?? parsed.data.notes).trim();

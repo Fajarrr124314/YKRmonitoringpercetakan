@@ -124,6 +124,7 @@ export function OrderForm({
   const [rows, setRows] = useState<ItemRow[]>(normalizedInitialRows);
   const [defaultUnit, setDefaultUnit] = useState<DimensionUnit>(rows[0]?.unit_dim ?? "cm");
   const [orderDate, setOrderDate] = useState(initial.order_date);
+  const [dueAt, setDueAt] = useState(initial.due_at);
   const [creatorName, setCreatorName] = useState(initial.creator_name || "Designer");
   const [discount, setDiscount] = useState(String(initial.discount));
   const [taxPercent, setTaxPercent] = useState(String(initial.id ? initial.tax_percent : taxDefault));
@@ -197,6 +198,7 @@ export function OrderForm({
     title: "",
     creator_name: creatorName,
     order_date: orderDate,
+    due_at: dueAt,
     discount: Math.trunc(n(discount)),
     tax_percent: n(taxPercent),
     other_cost: Math.trunc(n(otherCost)),
@@ -271,7 +273,13 @@ export function OrderForm({
         </div>
         <div className="md:col-span-3">
           <label className="label">Estimasi selesai</label>
-          <input type="datetime-local" name="due_at" defaultValue={initial.due_at} className="input" />
+          <input
+            type="datetime-local"
+            name="due_at"
+            value={dueAt}
+            onChange={(e) => setDueAt(e.target.value)}
+            className="input"
+          />
         </div>
         <div className="md:col-span-6">
           <label className="label">Catatan</label>

@@ -68,7 +68,9 @@ export function toLocalInput(value: string | Date | null | undefined): string {
 /** Dari <input type="datetime-local"> (WIB) -> ISO */
 export function fromLocalInput(value: string): string | null {
   if (!value) return null;
-  return new Date(`${value}:00+07:00`).toISOString();
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? `${value}:00` : value;
+  const d = new Date(`${normalized}+07:00`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
 /** Tanggal hari ini (WIB) sebagai YYYY-MM-DD */
