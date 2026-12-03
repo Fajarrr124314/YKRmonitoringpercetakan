@@ -42,6 +42,7 @@ describe("tata letak nota", () => {
       ["Kepada", 21.5, 104.2], ["YOGYA KARAWANG", 22, 119.2], ["Jawabarat", 22, 150.95],
       ["TJ2611-00019", 393.9, 105.6], ["02 Nov 2026", 395.5, 119.1], ["13:40", 463, 119.1],
       ["09 Oct 2026", 395.5, 132.6], ["15:38", 463, 132.6],
+      ["Item Pesanan", 44, 169.2], ["Nama Pesanan", 148, 169.2],
       ["VASELINE LUCKY DIP", 148, 186.7], ["1.00x1.00 PCS", 269.5, 186.7], ["81,000", 571.48, 213.7],
       ["FLEXY CHINA", 44.5, 227.2], ["SERATUS SATU RIBU RUPIAH", 21.5, 249.7],
       ["Total Transaksi", 300.5, 249.7], ["Sisa/Kekurangan", 440, 303.7], ["Petugas", 21.5, 309.85],
@@ -96,6 +97,17 @@ describe("tata letak nota", () => {
       "SEMBILAN RATUS DELAPAN PULUH TUJUH JUTA ENAM RATUS LIMA PULUH EMPAT RIBU TIGA RATUS DUA PULUH SATU RUPIAH");
   });
 
+  it("jika deskripsi item kosong, nota otomatis tampilkan judul order di samping item", () => {
+    const [p] = buildNota({
+      ...SAMPLE,
+      order: { ...SAMPLE.order, title: "Sticker Lamdoff Display" },
+      items: [{ ...SAMPLE.items[0], description: "" }],
+    });
+    const hit = find(p.texts, "Sticker Lamdoff Display", 186.7);
+    expect(hit).toHaveLength(1);
+    expect(hit[0].x).toBe(148);
+  });
+
   it("render PDF landscape & portrait", async () => {
     const { renderToBuffer } = await import("@react-pdf/renderer");
     const { NotaPdf } = await import("@/lib/nota-pdf");
@@ -134,5 +146,15 @@ describe("tata letak nota", () => {
     expect(detectImageFormat(jpg)).toBe("jpg");
     expect(detectImageFormat(gif)).toBeNull();
     expect(detectImageFormat(new Uint8Array())).toBeNull();
+  });
+
+  it("header Nama Pesanan tampil di samping Item Pesanan & fallback ke title order", () => {
+    const [p] = buildNota({
+      ...SAMPLE,
+      order: { ...SAMPLE.order, title: "Sticker Lamdoff Display" },
+      items: [{ ...SAMPLE.items[0], description: "" }],
+    });
+    expect(find(p.texts, "Nama Pesanan", 169.2)[0]?.x).toBe(148);
+    expect(find(p.texts, "Sticker Lamdoff Display", 186.7)[0]?.x).toBe(148);
   });
 });

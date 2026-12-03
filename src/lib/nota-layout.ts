@@ -39,7 +39,7 @@ export type NotaPage = {
 export type NotaData = {
   settings: Pick<Settings, "business_name" | "address" | "phone" | "email" | "tagline" | "footer_note" | "thanks_note">;
   order: {
-    order_no: string | null; status: OrderStatus; order_date: string; due_at: string | null;
+    order_no: string | null; title?: string; status: OrderStatus; order_date: string; due_at: string | null;
     subtotal: number; discount: number; tax: number; other_cost: number; total: number;
     down_payment: number; cash_paid: number; noncash_paid: number; payment_ref: string;
   };
@@ -133,7 +133,7 @@ export function buildNota(d: NotaData): NotaPage[] {
     // ---- Tabel ----
     line(20, 573.5, 159.5);
     for (const [x, label] of [
-      [22.4, "No."], [44, "Item Pesanan"], [244.85, "Jml & Dimensi"], [345.9, "Harga"],
+      [22.4, "No."], [44, "Item Pesanan"], [148, "Nama Pesanan"], [244.85, "Jml & Dimensi"], [345.9, "Harga"],
       [392.6, "Jasa Desain"], [466.35, "Lain2"], [519.65, "Subtotal"],
     ] as const) t(x, 169.2, label);
     line(20, 573.5, 176.5);
@@ -142,7 +142,7 @@ export function buildNota(d: NotaData): NotaPage[] {
       const y = 186.7 + row * i;
       t(37.83, y, String(start + i + 1), 8.5, { align: "right" });
       t(44.5, y, it.product_code, 8.5, { maxWidth: 100 });
-      t(148, y, it.description || "-", 8.5, { maxWidth: 108 });
+      t(148, y, it.description?.trim() || d.order.title?.trim() || "-", 8.5, { maxWidth: 104 });
       t(265.48, y, String(it.qty), 8.5, { align: "right" });
       t(269.5, y, it.pricing_unit === "m2" ? `${meters(it.width_cm)}x${meters(it.height_cm)} ${it.unit_label}` : it.unit_label, 8.5, { maxWidth: 74 });
       t(382.48, y, money(it.unit_price), 8.5, { align: "right" });
