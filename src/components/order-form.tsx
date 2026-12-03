@@ -344,12 +344,12 @@ export function OrderForm({
               </select>
             </div>
             <div className="md:col-span-5">
-              <label className="label">Nama pekerjaan</label>
+              <label className="label">Nama pesanan / pekerjaan (tampil di nota)</label>
               <input
                 value={r.description}
                 onChange={(e) => update(r.key, { description: e.target.value })}
                 className="input"
-                placeholder="VASELINE LUCKY DIP"
+                placeholder="Otomatis pakai judul order jika dikosongkan"
               />
             </div>
             <div className="md:col-span-3">

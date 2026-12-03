@@ -103,6 +103,7 @@ export const getActivePartner = cache(async function getActivePartner(): Promise
     pin: isPinEnabled(rawPin) ? rawPin : "",
     hasPin: isPinEnabled(rawPin),
   };
+
 });
 
 /**
