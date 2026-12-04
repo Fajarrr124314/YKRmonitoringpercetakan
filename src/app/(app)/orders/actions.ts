@@ -4,10 +4,11 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { friendlyError } from "@/lib/auth";
-import { fromLocalInput } from "@/lib/format";
+import { fromLocalInput, rupiah } from "@/lib/format";
+import { itemSubtotal, orderTotals } from "@/lib/pricing";
 import { customerSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
-import type { FormState, OrderStatus } from "@/lib/types";
+import type { FormState, OrderStatus, Product } from "@/lib/types";
 
 const itemSchema = z.object({
   product_id: z.uuid("Bahan wajib dipilih"),
@@ -80,11 +81,149 @@ export async function saveOrderAction(_prev: FormState, formData: FormData): Pro
     })),
   };
 
-  const { data: savedId, error } = await supabase.rpc("save_order", { p: rpcPayload });
-  if (error || !savedId) return { error: friendlyError(error, "Gagal menyimpan order") };
+  let savedId = parsed.data.id ?? "";
+
+  if (parsed.data.id) {
+    // Cek status order saat ini: jika sudah lewat 'masuk' (produksi/finishing/selesai),
+    // update langsung lewat tabel orders + order_items agar tidak ditolak oleh RPC save_order.
+    const { data: existing, error: exErr } = await supabase
+      .from("orders")
+      .select("id, status, discount, tax_percent, other_cost, down_payment, cash_paid, noncash_paid")
+      .eq("id", parsed.data.id)
+      .single();
+
+    if (exErr || !existing) {
+      return { error: "Order tidak ditemukan" };
+    }
+    if (existing.status === "batal") {
+      return { error: "Order yang sudah dibatalkan tidak bisa diubah" };
+    }
+
+    if (existing.status !== "draft" && existing.status !== "masuk") {
+      const productIds = Array.from(new Set(parsed.data.items.map((it) => it.product_id)));
+      const { data: prods, error: pErr } = await supabase
+        .from("products")
+        .select("*")
+        .in("id", productIds);
+      if (pErr) return { error: friendlyError(pErr, "Gagal memuat data bahan") };
+
+      const productMap = new Map(((prods ?? []) as Product[]).map((p) => [p.id, p]));
+      const builtItems = [];
+      for (let i = 0; i < parsed.data.items.length; i++) {
+        const it = parsed.data.items[i];
+        const pr = productMap.get(it.product_id);
+        if (!pr) return { error: `Bahan pada item ${i + 1} tidak ditemukan` };
+        const unitPrice = it.unit_price ?? pr.price;
+        const sub = itemSubtotal({
+          pricingUnit: pr.pricing_unit,
+          qty: it.qty,
+          widthCm: it.width_cm,
+          heightCm: it.height_cm,
+          unitPrice,
+          designFee: it.design_fee,
+          otherFee: it.other_fee,
+        });
+        builtItems.push({
+          order_id: existing.id,
+          position: i + 1,
+          product_id: pr.id,
+          product_code: pr.code,
+          product_name: pr.name,
+          pricing_unit: pr.pricing_unit,
+          unit_label: pr.unit_label,
+          description: it.description,
+          notes: it.notes,
+          qty: it.qty,
+          width_cm: it.width_cm,
+          height_cm: it.height_cm,
+          list_price: pr.price,
+          unit_price: unitPrice,
+          design_fee: it.design_fee,
+          other_fee: it.other_fee,
+          subtotal: sub,
+        });
+      }
+
+      const discount = parsed.data.discount ?? Number(existing.discount ?? 0);
+      const taxPercent = parsed.data.tax_percent ?? Number(existing.tax_percent ?? 0);
+      const otherCost = parsed.data.other_cost ?? Number(existing.other_cost ?? 0);
+
+      const totals = orderTotals({
+        items: builtItems.map((it) => ({
+          pricingUnit: it.pricing_unit,
+          qty: it.qty,
+          widthCm: it.width_cm,
+          heightCm: it.height_cm,
+          unitPrice: it.unit_price,
+          designFee: it.design_fee,
+          otherFee: it.other_fee,
+        })),
+        discount,
+        taxPercent,
+        otherCost,
+      });
+
+      if (discount > totals.subtotal) {
+        return { error: "Diskon tidak boleh melebihi total transaksi" };
+      }
+
+      const paid =
+        Number(existing.down_payment ?? 0) +
+        Number(existing.cash_paid ?? 0) +
+        Number(existing.noncash_paid ?? 0);
+      if (paid > totals.total) {
+        return {
+          error: `Total baru (${rupiah(totals.total)}) lebih kecil dari pembayaran yang sudah tercatat (${rupiah(paid)}). Sesuaikan pembayaran di detail order terlebih dahulu.`,
+        };
+      }
+
+      const { error: updErr } = await supabase
+        .from("orders")
+        .update({
+          customer_id: customerId,
+          title,
+          order_date: orderDateIso,
+          due_at: dueAtIso,
+          notes,
+          creator_name: creatorName,
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          tax_percent: taxPercent,
+          tax: totals.tax,
+          other_cost: totals.otherCost,
+          total: totals.total,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", existing.id);
+      if (updErr) return { error: friendlyError(updErr, "Gagal memperbarui order") };
+
+      const { error: delItemsErr } = await supabase.from("order_items").delete().eq("order_id", existing.id);
+      if (delItemsErr) return { error: friendlyError(delItemsErr, "Gagal memperbarui item order") };
+
+      const { error: insItemsErr } = await supabase.from("order_items").insert(builtItems);
+      if (insItemsErr) return { error: friendlyError(insItemsErr, "Gagal menyimpan item order") };
+
+      await supabase.from("order_logs").insert({
+        order_id: existing.id,
+        action: "diubah",
+        actor_name: creatorName,
+      });
+
+      savedId = existing.id;
+    } else {
+      const { data: rpcId, error } = await supabase.rpc("save_order", { p: rpcPayload });
+      if (error || !rpcId) return { error: friendlyError(error, "Gagal menyimpan order") };
+      savedId = rpcId;
+    }
+  } else {
+    const { data: rpcId, error } = await supabase.rpc("save_order", { p: rpcPayload });
+    if (error || !rpcId) return { error: friendlyError(error, "Gagal menyimpan order") };
+    savedId = rpcId;
+  }
 
   revalidatePath("/orders");
   revalidatePath(`/orders/${savedId}`);
+  revalidatePath("/dashboard");
   redirect(`/orders/${savedId}`);
 }
 

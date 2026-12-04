@@ -5,12 +5,15 @@ import Link from "next/link";
 import { FileText, Pencil, Trash2, CheckCircle, X, CreditCard, Loader2 } from "lucide-react";
 import { deleteOrderAction, quickSettleOrderAction } from "@/app/(app)/orders/actions";
 import { ConfirmModal, ToastModal } from "@/components/ui/modal";
+import { canEditOrder } from "@/lib/constants";
+import type { OrderStatus } from "@/lib/types";
 
 interface OrderActionsMenuProps {
   orderId: string;
   orderNo: string | null;
   total: number;
   due: number;
+  status?: OrderStatus;
   customerName?: string;
 }
 
@@ -19,6 +22,7 @@ export function OrderActionsMenu({
   orderNo,
   total,
   due,
+  status,
   customerName,
 }: OrderActionsMenuProps) {
   const [isPending, startTransition] = useTransition();
@@ -108,13 +112,15 @@ export function OrderActionsMenu({
         )}
 
         {/* Tombol Edit */}
-        <Link
-          href={`/orders/${orderId}/edit`}
-          className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition shadow-2xs"
-          title="Ubah Rincian Order"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Link>
+        {(!status || canEditOrder(status)) && (
+          <Link
+            href={`/orders/${orderId}/edit`}
+            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition shadow-2xs"
+            title="Ubah Rincian & Jumlah Order"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Link>
+        )}
 
         {/* Tombol Hapus */}
         <button

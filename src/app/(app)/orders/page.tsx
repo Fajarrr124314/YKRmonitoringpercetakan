@@ -436,6 +436,7 @@ export default async function OrdersPage({
                               orderNo={o.order_no}
                               total={o.total}
                               due={pay.due}
+                              status={o.status}
                               customerName={o.customer?.name}
                             />
                           </td>
@@ -496,6 +497,7 @@ export default async function OrdersPage({
                           orderNo={o.order_no}
                           total={o.total}
                           due={pay.due}
+                          status={o.status}
                           customerName={o.customer?.name}
                         />
                       </div>

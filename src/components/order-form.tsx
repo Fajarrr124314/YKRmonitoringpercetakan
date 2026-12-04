@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { itemArea, itemSubtotal, orderTotals } from "@/lib/pricing";
 import { money, rupiah } from "@/lib/format";
-import type { BudgetUsage, Customer, FormState, Product } from "@/lib/types";
+import type { BudgetUsage, Customer, FormState, OrderStatus, Product } from "@/lib/types";
 
 export type DimensionUnit = "cm" | "m" | "mm";
 
@@ -26,7 +26,7 @@ export type ItemRow = {
 
 export type OrderFormInitial = {
   id?: string;
-  status: "draft" | "masuk";
+  status: OrderStatus;
   customer_id: string;
   title: string;
   creator_name: string;

@@ -42,7 +42,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
   }));
 
   const initial = {
-    id: order.id, status: order.status as "draft" | "masuk", customer_id: order.customer_id,
+    id: order.id, status: order.status, customer_id: order.customer_id,
     title: order.title, creator_name: order.creator_name || "Designer",
     order_date: toLocalInput(order.order_date),
     due_at: order.due_at ? toLocalInput(order.due_at) : "", notes: order.notes,
@@ -55,7 +55,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
       <div>
         <h1 className="page-title">Ubah Order {order.order_no ?? "(Draft)"}</h1>
         <p className="text-sm text-slate-500">
-          Perubahan pada order berstatus Masuk akan langsung memperbarui nota dengan nomor yang sama.
+          Perubahan rincian, jumlah, atau ukuran order akan langsung memperbarui nota dengan nomor yang sama.
         </p>
       </div>
       <OrderForm

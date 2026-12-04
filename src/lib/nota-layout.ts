@@ -132,25 +132,41 @@ export function buildNota(d: NotaData): NotaPage[] {
 
     // ---- Tabel ----
     line(20, 573.5, 159.5);
-    for (const [x, label] of [
-      [22.4, "No."], [44, "Item Pesanan"], [148, "Nama Pesanan"], [244.85, "Jml & Dimensi"], [345.9, "Harga"],
-      [392.6, "Jasa Desain"], [466.35, "Lain2"], [519.65, "Subtotal"],
-    ] as const) t(x, 169.2, label);
+    const headers: [number, string, Partial<NotaText>?][] = [
+      [22.4, "No."],
+      [44, "Nama Item"],
+      [162, "Keterangan"],
+      [322, "Jumlah", { align: "right", maxWidth: 40 }],
+      [332, "Dimensi"],
+      [492, "Harga", { align: "right", maxWidth: 64 }],
+      [571.48, "Subtotal", { align: "right", maxWidth: 74 }],
+    ];
+    for (const [x, label, opts] of headers) t(x, 169.2, label, 8.5, opts ?? {});
     line(20, 573.5, 176.5);
 
     d.items.slice(start, start + count).forEach((it, i) => {
       const y = 186.7 + row * i;
+      const desc = it.description?.trim() || d.order.title?.trim() || "-";
+      const extraFees = [
+        it.notes?.trim() || "",
+        it.design_fee > 0 ? `Desain ${money(it.design_fee)}` : "",
+        it.other_fee > 0 ? `Lain ${money(it.other_fee)}` : "",
+      ].filter(Boolean);
+      const notesLine = extraFees.join(" · ") || "-";
+      const dimText =
+        it.pricing_unit === "m2"
+          ? `${meters(it.width_cm)}x${meters(it.height_cm)} ${it.unit_label}`
+          : it.unit_label;
+
       t(37.83, y, String(start + i + 1), 8.5, { align: "right" });
-      t(44.5, y, it.product_code, 8.5, { maxWidth: 100 });
-      t(148, y, it.description?.trim() || d.order.title?.trim() || "-", 8.5, { maxWidth: 104 });
-      t(265.48, y, String(it.qty), 8.5, { align: "right" });
-      t(269.5, y, it.pricing_unit === "m2" ? `${meters(it.width_cm)}x${meters(it.height_cm)} ${it.unit_label}` : it.unit_label, 8.5, { maxWidth: 74 });
-      t(382.48, y, money(it.unit_price), 8.5, { align: "right" });
-      t(445.48, y, money2(it.design_fee), 8.5, { align: "right" });
-      t(503.98, y, money(it.other_fee), 8.5, { align: "right" });
-      t(571.48, y, money(it.subtotal), 8.5, { align: "right" });
-      t(44.5, y + itemLine, it.product_name, 8.5, { maxWidth: 100 });
-      t(148, y + itemLine, it.notes || "-", 8.5, { maxWidth: 108 });
+      t(44.5, y, it.product_name, 8.5, { maxWidth: 112 });
+      t(162, y, desc, 8.5, { maxWidth: 122 });
+      t(322, y, String(it.qty), 8.5, { align: "right", maxWidth: 40 });
+      t(332, y, dimText, 8.5, { maxWidth: 92 });
+      t(492, y, money(it.unit_price), 8.5, { align: "right", maxWidth: 64 });
+      t(571.48, y, money(it.subtotal), 8.5, { align: "right", maxWidth: 74 });
+      t(44.5, y + itemLine, it.product_code, 8.5, { maxWidth: 112 });
+      t(162, y + itemLine, notesLine, 8.5, { maxWidth: 122 });
     });
 
     if (!isLast) {

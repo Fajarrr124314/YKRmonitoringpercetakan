@@ -35,16 +35,16 @@ const find = (texts: NotaText[], text: string, y?: number) =>
 describe("tata letak nota", () => {
   const [page] = buildNota(SAMPLE);
 
-  it("teks & posisi sama dengan nota asli", () => {
-    // [teks, x (kiri atau kanan), baseline] diambil dari PDF asli
+  it("teks & posisi sesuai format tabel nota (No., Nama Item, Keterangan, Jumlah, Dimensi, Harga, Subtotal)", () => {
     const expected: [string, number, number][] = [
       ["Percetakan Sakinah", 120.5, 30.9], ["Faktur", 567.5, 45.7], ["Tgl. Cetak : 04/11/2026", 567.5, 68.2],
       ["Kepada", 21.5, 104.2], ["YOGYA KARAWANG", 22, 119.2], ["Jawabarat", 22, 150.95],
       ["TJ2611-00019", 393.9, 105.6], ["02 Nov 2026", 395.5, 119.1], ["13:40", 463, 119.1],
       ["09 Oct 2026", 395.5, 132.6], ["15:38", 463, 132.6],
-      ["Item Pesanan", 44, 169.2], ["Nama Pesanan", 148, 169.2],
-      ["VASELINE LUCKY DIP", 148, 186.7], ["1.00x1.00 PCS", 269.5, 186.7], ["81,000", 571.48, 213.7],
-      ["FLEXY CHINA", 44.5, 227.2], ["SERATUS SATU RIBU RUPIAH", 21.5, 249.7],
+      ["No.", 22.4, 169.2], ["Nama Item", 44, 169.2], ["Keterangan", 162, 169.2], ["Jumlah", 322, 169.2],
+      ["Dimensi", 332, 169.2], ["Harga", 492, 169.2], ["Subtotal", 571.48, 169.2],
+      ["FLEXY CHINA", 44.5, 186.7], ["VASELINE LUCKY DIP", 162, 186.7], ["1.00x1.00 PCS", 332, 186.7],
+      ["81,000", 571.48, 213.7], ["0200200003", 44.5, 227.2], ["SERATUS SATU RIBU RUPIAH", 21.5, 249.7],
       ["Total Transaksi", 300.5, 249.7], ["Sisa/Kekurangan", 440, 303.7], ["Petugas", 21.5, 309.85],
       ["Penerima", 134, 308.2],
       ["Barang yang sudah dibeli tidak dapat dikembalikan tanpa ada perjanjian sebelumnya", 21.5, 355.7],
@@ -97,7 +97,7 @@ describe("tata letak nota", () => {
       "SEMBILAN RATUS DELAPAN PULUH TUJUH JUTA ENAM RATUS LIMA PULUH EMPAT RIBU TIGA RATUS DUA PULUH SATU RUPIAH");
   });
 
-  it("jika deskripsi item kosong, nota otomatis tampilkan judul order di samping item", () => {
+  it("jika deskripsi item kosong, nota otomatis tampilkan judul order di kolom Keterangan", () => {
     const [p] = buildNota({
       ...SAMPLE,
       order: { ...SAMPLE.order, title: "Sticker Lamdoff Display" },
@@ -105,7 +105,7 @@ describe("tata letak nota", () => {
     });
     const hit = find(p.texts, "Sticker Lamdoff Display", 186.7);
     expect(hit).toHaveLength(1);
-    expect(hit[0].x).toBe(148);
+    expect(hit[0].x).toBe(162);
   });
 
   it("render PDF landscape & portrait", async () => {
@@ -148,13 +148,26 @@ describe("tata letak nota", () => {
     expect(detectImageFormat(new Uint8Array())).toBeNull();
   });
 
-  it("header Nama Pesanan tampil di samping Item Pesanan & fallback ke title order", () => {
+  it("biaya desain/lain tercatat di Keterangan & semua status aktif bisa diedit", async () => {
     const [p] = buildNota({
       ...SAMPLE,
       order: { ...SAMPLE.order, title: "Sticker Lamdoff Display" },
-      items: [{ ...SAMPLE.items[0], description: "" }],
+      items: [{
+        ...SAMPLE.items[0],
+        description: "",
+        notes: "Mata ayam",
+        design_fee: 25000,
+        other_fee: 5000,
+      }],
     });
-    expect(find(p.texts, "Nama Pesanan", 169.2)[0]?.x).toBe(148);
-    expect(find(p.texts, "Sticker Lamdoff Display", 186.7)[0]?.x).toBe(148);
+    expect(find(p.texts, "Keterangan", 169.2)[0]?.x).toBe(162);
+    expect(find(p.texts, "Sticker Lamdoff Display", 186.7)[0]?.x).toBe(162);
+    expect(find(p.texts, "Mata ayam · Desain 25,000 · Lain 5,000", 200.2)).toHaveLength(1);
+
+    const { canEditOrder } = await import("@/lib/constants");
+    for (const st of ["draft", "masuk", "produksi", "finishing", "selesai"] as const) {
+      expect(canEditOrder(st), st).toBe(true);
+    }
+    expect(canEditOrder("batal")).toBe(false);
   });
 });

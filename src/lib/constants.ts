@@ -24,7 +24,7 @@ export function allowedTransitions(status: OrderStatus): OrderStatus[] {
 }
 
 export function canEditOrder(status: OrderStatus) {
-  return status === "draft" || status === "masuk";
+  return status !== "batal";
 }
 
 export function paymentInfo(o: { status: OrderStatus; total: number; down_payment: number; cash_paid: number; noncash_paid: number }) {
