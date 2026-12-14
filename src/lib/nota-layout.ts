@@ -262,9 +262,9 @@ export function buildNota(d: NotaData, orientation: NotaOrientation = "landscape
 
     if (isFirst) {
       // ---- Kop (hanya halaman pertama; halaman lanjutan langsung ke item berikutnya) ----
-      t(120.5, 30.9, d.settings.business_name, 12, { bold: true, maxWidth: 410 });
-      t(120.5, 45.7, d.settings.address, 8.5, { maxWidth: 410 });
-      t(120.5, 55.8, `Tlp/Email : ${[d.settings.phone, d.settings.email].filter(Boolean).join(" - ")}`, 8.5, { maxWidth: 440 });
+      t(82.0, 30.9, d.settings.business_name, 12, { bold: true, maxWidth: 420 });
+      t(82.0, 45.7, d.settings.address, 8.5, { maxWidth: 420 });
+      t(82.0, 55.8, `Tlp/Email : ${[d.settings.phone, d.settings.email].filter(Boolean).join(" - ")}`, 8.5, { maxWidth: 440 });
       t(21.5, 84.8, d.settings.tagline, 8.5, { maxWidth: 270 });
       line(20, 573.5, 74);
 

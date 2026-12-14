@@ -37,7 +37,7 @@ describe("tata letak nota", () => {
 
   it("teks & posisi sesuai format tabel Invoice Laragon (tanpa watermark LUNAS)", () => {
     const expected: [string, number, number][] = [
-      ["Percetakan Sakinah", 120.5, 30.9], ["Invoice", 567.5, 45.7], ["Tgl. Cetak : 04/11/2026", 567.5, 65.5],
+      ["Percetakan Sakinah", 82.0, 30.9], ["Invoice", 567.5, 45.7], ["Tgl. Cetak : 04/11/2026", 567.5, 65.5],
       ["Kepada", 21.5, 104.2], ["YOGYA KARAWANG", 22, 119.2], ["Jawabarat", 22, 150.95],
       ["TJ2611-00019", 393.9, 105.6], ["02 Nov 2026", 395.5, 119.1], ["13:40", 463, 119.1],
       ["09 Oct 2026", 395.5, 132.6], ["15:38", 463, 132.6],
