@@ -44,7 +44,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     })
   );
 
-  const pages = order.status !== "draft" ? buildNota(toNotaData(full)) : null;
+  const notaData = order.status !== "draft" ? toNotaData(full) : null;
+  const pages = notaData ? buildNota(notaData) : null;
   const logoSrc = pages ? notaLogoHtmlSrc(await getNotaLogo()) : undefined;
 
   return (
@@ -159,11 +160,11 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       {order.status !== "draft" ? (
         <div className="space-y-2">
           <div className="no-print flex items-center justify-between">
-            <h2 className="text-base font-semibold">Nota</h2>
-            <span className="text-xs text-slate-500">Tampilan sama dengan hasil cetak continuous form</span>
+            <h2 className="text-base font-semibold">Invoice / Nota</h2>
+            <span className="text-xs text-slate-500">Pilih ukuran cetak: Continuous 9.5×5.5&quot;, Dot Matrix 9.5×11&quot;, atau A4 Portrait</span>
           </div>
           <div className="nota-wrap overflow-x-auto rounded-lg bg-slate-200 p-4">
-            <NotaHtml pages={pages!} logoSrc={logoSrc} />
+            <NotaHtml data={notaData!} pages={pages!} logoSrc={logoSrc} />
           </div>
         </div>
       ) : (

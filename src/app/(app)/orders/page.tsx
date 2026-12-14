@@ -4,14 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 import { paymentInfo, STATUS_LABEL } from "@/lib/constants";
 import { dateNota, rupiah } from "@/lib/format";
 import type { OrderItem, OrderStatus, OrderWithRefs, Settings } from "@/lib/types";
-import { PayBadge, StatusBadge } from "@/components/status-badge";
+import { PayBadge } from "@/components/status-badge";
 import { StatusSelect } from "@/components/status-select";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
 import { OrderActionsMenu } from "@/components/order-actions-menu";
 import { PrintButton } from "@/components/print-button";
 import { PdfExportMenu } from "@/components/pdf-export-menu";
 import { NotaHtml } from "@/components/nota-html";
-import { buildNota, type NotaPage } from "@/lib/nota-layout";
+import { buildBatchNota, type NotaData } from "@/lib/nota-layout";
 import { getBillingCycle } from "@/lib/cycles";
 import { getActivePartner } from "@/lib/partners";
 import { getNotaLogo, notaLogoHtmlSrc } from "@/lib/nota-logo-store";
@@ -19,12 +19,9 @@ import {
   PlusCircle,
   Search,
   Printer,
-  FileDown,
   Layers,
-  CreditCard,
   CheckCircle2,
   AlertCircle,
-  Calendar,
 } from "lucide-react";
 
 export const metadata: Metadata = { title: "Order & Nota" };
@@ -34,6 +31,7 @@ export default async function OrdersPage({
 }: {
   searchParams: Promise<{
     status?: string;
+    pay?: string;
     q?: string;
     page?: string;
     start?: string;
@@ -41,7 +39,9 @@ export default async function OrdersPage({
     view?: string;
   }>;
 }) {
-  const { status, q = "", page = "1", start, end, view = "table" } = await searchParams;
+  const { status, pay, q = "", page = "1", start, end, view = "table" } = await searchParams;
+  const payFilter: "semua" | "belum_lunas" | "lunas" =
+    pay === "belum_lunas" || pay === "lunas" ? pay : "semua";
   const supabase = await createClient();
   const pageNo = Math.max(1, parseInt(page, 10) || 1);
   const pageSize = 50;
@@ -64,19 +64,31 @@ export default async function OrdersPage({
     query = query.or(`order_no.ilike.%${clean}%,title.ilike.%${clean}%,creator_name.ilike.%${clean}%`);
   }
 
-  // Jika view table, batasi pagination; jika view nota, ambil yang sesuai filter
-  if (view !== "nota") {
+  // Jika filter pembayaran aktif atau view = "nota", ambil semua order yang cocok lalu saring menurut status bayar
+  if (view !== "nota" && payFilter === "semua") {
     query = query.range(from, from + pageSize - 1);
   }
 
   const { data, count } = await query;
-  const orders = (data ?? []) as OrderWithRefs[];
-  const totalPages = Math.max(1, Math.ceil((count ?? 0) / pageSize));
+  const rawOrders = (data ?? []) as OrderWithRefs[];
+  const filteredOrders =
+    payFilter === "belum_lunas"
+      ? rawOrders.filter((o) => o.status !== "batal" && paymentInfo(o).due > 0)
+      : payFilter === "lunas"
+        ? rawOrders.filter((o) => o.status !== "batal" && o.total > 0 && paymentInfo(o).due <= 0)
+        : rawOrders;
+
+  const effectiveCount = payFilter === "semua" ? (count ?? filteredOrders.length) : filteredOrders.length;
+  const orders =
+    view !== "nota" && payFilter !== "semua"
+      ? filteredOrders.slice(from, from + pageSize)
+      : filteredOrders;
+  const totalPages = Math.max(1, Math.ceil(effectiveCount / pageSize));
 
   // Hitung TOTAL KEUANGAN yang tampil di atas
   let totalOrder = 0;
   let totalTerbayar = 0;
-  for (const o of orders) {
+  for (const o of filteredOrders) {
     if (o.status !== "batal") {
       const tot = Number(o.total) || 0;
       const paid = (Number(o.down_payment) || 0) + (Number(o.cash_paid) || 0) + (Number(o.noncash_paid) || 0);
@@ -86,11 +98,12 @@ export default async function OrdersPage({
   }
   const sisaTagihan = Math.max(0, totalOrder - totalTerbayar);
 
-  // Jika view = "nota", siapkan lembar continuous form untuk seluruh order yang terfilter
-  let allContinuousPages: NotaPage[] = [];
+  // Jika view = "nota", siapkan data Invoice terkelompok berdasarkan tanggal
+  let batchNotaData: NotaData[] = [];
   let notaLogoSrc: string | undefined;
-  if (view === "nota" && orders.length > 0) {
-    const orderIds = orders.filter((o) => o.status !== "batal" && o.status !== "draft").map((o) => o.id);
+  const notaOrders = filteredOrders.filter((o) => o.status !== "batal" && o.status !== "draft");
+  if (view === "nota" && notaOrders.length > 0) {
+    const orderIds = notaOrders.map((o) => o.id);
     const [{ data: itemsData }, { data: settingsData }, notaLogo] = await Promise.all([
       supabase.from("order_items").select("*").in("order_id", orderIds).order("position", { ascending: true }),
       supabase.from("settings").select("*").eq("id", 1).single<Settings>(),
@@ -118,33 +131,44 @@ export default async function OrdersPage({
     }
 
     const now = new Date();
-    for (const o of orders) {
-      if (o.status !== "draft" && o.status !== "batal") {
-        const pages = buildNota({
-          settings,
-          order: o,
-          customer: o.customer,
-          creatorName: o.creator_name || "Designer",
-          items: itemsByOrderId.get(o.id) ?? [],
-          printedAt: now,
-        });
-        allContinuousPages.push(...pages);
-      }
-    }
+    batchNotaData = notaOrders.map((o) => ({
+      settings,
+      order: o,
+      customer: o.customer,
+      creatorName: o.creator_name || "Designer",
+      items: itemsByOrderId.get(o.id) ?? [],
+      printedAt: now,
+    }));
   }
+
+  const allContinuousPages =
+    batchNotaData.length > 0
+      ? buildBatchNota(batchNotaData, { orientation: "landscape", groupByDate: true })
+      : [];
 
   // Quick 15-day preset
   const currentCycle = getBillingCycle(new Date(), new Date());
 
   const statuses: (OrderStatus | "semua")[] = ["semua", "draft", "masuk", "produksi", "finishing", "selesai", "batal"];
 
-  // URL untuk batch PDF download
-  const batchPdfUrl = `/api/orders/batch-pdf?${new URLSearchParams({
-    ...(status && status !== "semua" ? { status } : {}),
-    ...(start ? { start } : {}),
-    ...(end ? { end } : {}),
-    ...(q ? { q } : {}),
-  }).toString()}`;
+  const makeOrdersHref = (overrides: Record<string, string | number | undefined>) => {
+    const merged: Record<string, string | undefined> = {
+      status: status ?? "semua",
+      pay: payFilter,
+      start: start ?? "",
+      end: end ?? "",
+      q,
+      view,
+      ...Object.fromEntries(
+        Object.entries(overrides).map(([k, v]) => [k, v === undefined ? undefined : String(v)])
+      ),
+    };
+    const sp = new URLSearchParams();
+    for (const [k, v] of Object.entries(merged)) {
+      if (v !== undefined && v !== "") sp.set(k, v);
+    }
+    return `/orders?${sp.toString()}`;
+  };
 
   return (
     <div className="space-y-5">
@@ -166,21 +190,22 @@ export default async function OrdersPage({
               {view === "nota" ? (
                 <PrintButton className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 transition cursor-pointer">
                   <Printer className="h-4 w-4" />
-                  Print Semua Nota Sekarang
+                  Print Semua Invoice Sekarang
                 </PrintButton>
               ) : (
                 <Link
-                  href={`/orders?status=${status ?? "semua"}&start=${start ?? ""}&end=${end ?? ""}&q=${q}&view=nota`}
+                  href={makeOrdersHref({ view: "nota" })}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition"
                 >
                   <Printer className="h-4 w-4 text-blue-600" />
-                  Lihat &amp; Cetak Semua Nota
+                  Lihat &amp; Cetak Semua Invoice
                 </Link>
               )}
 
               <PdfExportMenu
                 batchParams={{
                   status: status && status !== "semua" ? status : undefined,
+                  pay: payFilter !== "semua" ? payFilter : undefined,
                   start,
                   end,
                   q,
@@ -256,14 +281,14 @@ export default async function OrdersPage({
           </div>
           <div className="mt-2 flex items-center gap-1.5">
             <Link
-              href={`/orders?start=${currentCycle.startDate}&end=${currentCycle.endDate}&status=${status ?? "semua"}&view=${view}`}
+              href={makeOrdersHref({ start: currentCycle.startDate, end: currentCycle.endDate })}
               className="text-[11px] font-bold text-blue-700 hover:text-blue-800 hover:underline"
             >
               Filter Periode Ini &rarr;
             </Link>
             {(start || end) && (
               <Link
-                href={`/orders?status=${status ?? "semua"}&view=${view}`}
+                href={makeOrdersHref({ start: "", end: "" })}
                 className="text-[11px] text-slate-500 hover:text-slate-800 ml-auto underline"
               >
                 Reset Filter
@@ -278,7 +303,7 @@ export default async function OrdersPage({
         {/* Switch View */}
         <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold">
           <Link
-            href={`/orders?status=${status ?? "semua"}&start=${start ?? ""}&end=${end ?? ""}&q=${q}&view=table`}
+            href={makeOrdersHref({ view: "table" })}
             className={`rounded-md px-3 py-1.5 transition ${
               view !== "nota" ? "bg-white text-blue-700 shadow-2xs" : "text-slate-600 hover:text-slate-900"
             }`}
@@ -286,19 +311,50 @@ export default async function OrdersPage({
             📋 Daftar Tabel Order
           </Link>
           <Link
-            href={`/orders?status=${status ?? "semua"}&start=${start ?? ""}&end=${end ?? ""}&q=${q}&view=nota`}
+            href={makeOrdersHref({ view: "nota" })}
             className={`rounded-md px-3 py-1.5 transition ${
               view === "nota" ? "bg-white text-blue-700 shadow-2xs" : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            🖨️ Semua Nota Continuous Form ({orders.length})
+            🖨️ Semua Invoice ({notaOrders.length})
           </Link>
+        </div>
+
+        {/* Filter Status Pembayaran (Semua / Belum Lunas / Lunas) */}
+        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold">
+          {(
+            [
+              ["semua", "Semua Bayar"],
+              ["belum_lunas", "Belum Lunas"],
+              ["lunas", "Lunas"],
+            ] as const
+          ).map(([key, text]) => {
+            const active = payFilter === key;
+            return (
+              <Link
+                key={key}
+                href={makeOrdersHref({ pay: key, page: 1 })}
+                className={`rounded-md px-2.5 py-1 transition ${
+                  active
+                    ? key === "belum_lunas"
+                      ? "bg-amber-500 text-white shadow-2xs"
+                      : key === "lunas"
+                        ? "bg-emerald-600 text-white shadow-2xs"
+                        : "bg-white text-blue-700 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {text}
+              </Link>
+            );
+          })}
         </div>
 
         {/* Filter Rentang Tanggal Cepat */}
         <form className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-slate-500 font-medium">Tanggal:</span>
           <input type="hidden" name="status" value={status ?? "semua"} />
+          <input type="hidden" name="pay" value={payFilter} />
           <input type="hidden" name="view" value={view} />
           <input type="date" name="start" defaultValue={start} className="input max-w-[130px] text-xs py-1" />
           <span className="text-slate-400">s/d</span>
@@ -311,7 +367,7 @@ export default async function OrdersPage({
       <div className="flex flex-wrap gap-1 border-b border-slate-200 no-print">
         {statuses.map((s) => {
           const active = (status ?? "semua") === s;
-          const href = `/orders?status=${s}&start=${start ?? ""}&end=${end ?? ""}&q=${q}&view=${view}`;
+          const href = makeOrdersHref({ status: s, page: 1 });
           return (
             <Link
               key={s}
@@ -332,6 +388,7 @@ export default async function OrdersPage({
       {view !== "nota" && (
         <form className="flex items-center gap-2 no-print">
           <input type="hidden" name="status" value={status ?? "semua"} />
+          <input type="hidden" name="pay" value={payFilter} />
           <input type="hidden" name="start" value={start ?? ""} />
           <input type="hidden" name="end" value={end ?? ""} />
           <div className="relative w-full max-w-sm">
@@ -347,19 +404,21 @@ export default async function OrdersPage({
         </form>
       )}
 
-      {/* KONTEN 1: TAMPILAN SEMUA NOTA CONTINUOUS FORM */}
+      {/* KONTEN 1: TAMPILAN SEMUA INVOICE / NOTA CONTINUOUS FORM */}
       {view === "nota" ? (
         <div className="space-y-4">
           <div className="no-print rounded-xl bg-blue-50 border border-blue-200 p-4 text-xs text-blue-900 flex flex-wrap items-center justify-between gap-3">
             <span>
-              Menampilkan seluruh lembar faktur continuous form ({allContinuousPages.length} lembar dari {orders.length} order).
-              Siap dicetak ke printer continuous form.
+              Menampilkan invoice dari <b>{notaOrders.length}</b> order
+              {payFilter === "belum_lunas" ? " (khusus Belum Lunas)" : payFilter === "lunas" ? " (khusus Lunas)" : ""}.
+              Order di tanggal yang sama otomatis digabung berurutan (header baru hanya saat ganti tanggal).
             </span>
             <div className="flex items-center gap-2">
-              <PrintButton className="btn btn-primary btn-sm">Cetak Semua Nota</PrintButton>
+              <PrintButton className="btn btn-primary btn-sm">Cetak Semua Invoice</PrintButton>
               <PdfExportMenu
                 batchParams={{
                   status: status && status !== "semua" ? status : undefined,
+                  pay: payFilter !== "semua" ? payFilter : undefined,
                   start,
                   end,
                   q,
@@ -373,11 +432,11 @@ export default async function OrdersPage({
 
           {allContinuousPages.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-slate-500">
-              Tidak ada faktur nota yang diterbitkan pada filter ini.
+              Tidak ada invoice yang diterbitkan pada filter ini.
             </div>
           ) : (
             <div className="nota-wrap space-y-6 overflow-x-auto rounded-lg bg-slate-200 p-4">
-              <NotaHtml pages={allContinuousPages} logoSrc={notaLogoSrc} />
+              <NotaHtml batchData={batchNotaData} groupByDate={true} pages={allContinuousPages} logoSrc={notaLogoSrc} />
             </div>
           )}
         </div>
@@ -513,11 +572,11 @@ export default async function OrdersPage({
       {/* Pagination (saat view table) */}
       {view !== "nota" && totalPages > 1 && (
         <div className="flex items-center justify-between text-sm text-slate-600 pt-2 no-print">
-          <span>Halaman {pageNo} dari {totalPages} ({count} order)</span>
+          <span>Halaman {pageNo} dari {totalPages} ({effectiveCount} order)</span>
           <div className="flex gap-2">
             {pageNo > 1 && (
               <Link
-                href={`/orders?page=${pageNo - 1}&status=${status ?? ""}&start=${start ?? ""}&end=${end ?? ""}&q=${q}`}
+                href={makeOrdersHref({ page: pageNo - 1 })}
                 className="btn btn-sm"
               >
                 &larr; Sebelumnya
@@ -525,7 +584,7 @@ export default async function OrdersPage({
             )}
             {pageNo < totalPages && (
               <Link
-                href={`/orders?page=${pageNo + 1}&status=${status ?? ""}&start=${start ?? ""}&end=${end ?? ""}&q=${q}`}
+                href={makeOrdersHref({ page: pageNo + 1 })}
                 className="btn btn-sm"
               >
                 Berikutnya &rarr;

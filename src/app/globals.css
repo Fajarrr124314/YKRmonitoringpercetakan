@@ -51,11 +51,6 @@
 
 /* ========== PRINT STYLES ========== */
 @media print {
-  @page {
-    size: auto;
-    margin: 5mm;
-  }
-
   html, body {
     background: #fff !important;
     margin: 0 !important;
@@ -102,17 +97,6 @@
     box-shadow: none !important;
   }
 
-  .nota-portrait-preview {
-    width: auto !important;
-    min-height: auto !important;
-    padding: 0 !important;
-    border: none !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    background: transparent !important;
-    margin: 0 !important;
-  }
-
   .nota-scale-box {
     width: auto !important;
     height: auto !important;
@@ -122,6 +106,7 @@
 
   .nota-page {
     box-shadow: none !important;
+    border: none !important;
     break-after: page;
     page-break-after: always;
     break-inside: avoid;
@@ -131,29 +116,5 @@
   .nota-page:last-child {
     break-after: auto;
     page-break-after: auto;
-  }
-
-  /* OTOMATIS PAS FIT KETIKA KERTAS LANDSCAPE (Continuous Form 9.5x5.5" / A4 Landscape) */
-  @media (orientation: landscape) {
-    .nota-page {
-      width: 684pt !important;
-      height: 396pt !important;
-      margin: 0 auto !important;
-      transform: scale(1) !important;
-      transform-origin: top center !important;
-    }
-  }
-
-  /* OTOMATIS PAS FIT KETIKA KERTAS PORTRAIT (A4 / Letter / Folio Portrait) */
-  @media (orientation: portrait) {
-    .nota-page {
-      width: 684pt !important;
-      height: 396pt !important;
-      margin: 0 !important;
-      transform: scale(0.80) !important;
-      transform-origin: top left !important;
-      margin-right: -137pt !important;
-      margin-bottom: -79pt !important;
-    }
   }
 }

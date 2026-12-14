@@ -1,7 +1,8 @@
 import { renderToBuffer } from "@react-pdf/renderer";
 import { createClient } from "@/lib/supabase/server";
-import { buildNota, type NotaPage } from "@/lib/nota-layout";
+import { buildBatchNota, type NotaData, type NotaOrientation } from "@/lib/nota-layout";
 import { NotaPdf } from "@/lib/nota-pdf";
+import { paymentInfo } from "@/lib/constants";
 import { getNotaLogo } from "@/lib/nota-logo-store";
 import { getActivePartnerId } from "@/lib/partners";
 import type { OrderItem, OrderWithRefs, Settings } from "@/lib/types";
@@ -11,9 +12,15 @@ export async function GET(req: Request) {
   const start = searchParams.get("start");
   const end = searchParams.get("end");
   const status = searchParams.get("status");
+  const pay = searchParams.get("pay");
   const q = searchParams.get("q");
   const orientationParam = searchParams.get("orientation") || searchParams.get("format");
-  const orientation: "landscape" | "portrait" = orientationParam === "portrait" ? "portrait" : "landscape";
+  const orientation: NotaOrientation =
+    orientationParam === "portrait"
+      ? "portrait"
+      : orientationParam === "dotmatrix11"
+        ? "dotmatrix11"
+        : "landscape";
 
   const supabase = await createClient();
 
@@ -37,10 +44,16 @@ export async function GET(req: Request) {
   }
 
   const { data: ordersData } = await query;
-  const orders = (ordersData ?? []) as OrderWithRefs[];
+  let orders = (ordersData ?? []) as OrderWithRefs[];
+
+  if (pay === "belum_lunas") {
+    orders = orders.filter((o) => paymentInfo(o).due > 0);
+  } else if (pay === "lunas") {
+    orders = orders.filter((o) => o.total > 0 && paymentInfo(o).due <= 0);
+  }
 
   if (orders.length === 0) {
-    return new Response("Tidak ada faktur nota yang ditemukan pada filter ini", { status: 404 });
+    return new Response("Tidak ada invoice yang ditemukan pada filter ini", { status: 404 });
   }
 
   const orderIds = orders.map((o) => o.id);
@@ -68,23 +81,20 @@ export async function GET(req: Request) {
     itemsByOrderId.set(it.order_id, list);
   }
 
-  // Gabungkan seluruh lembar nota continuous form
-  const allPages: NotaPage[] = [];
+  // Gabungkan invoice pada tanggal yang sama secara berurutan (hanya header baru bila beda tanggal)
   const now = new Date();
+  const notaDataList: NotaData[] = orders.map((o) => ({
+    settings,
+    order: o,
+    customer: o.customer,
+    creatorName: o.creator_name || "Designer",
+    items: itemsByOrderId.get(o.id) ?? [],
+    printedAt: now,
+  }));
+  const allPages = buildBatchNota(notaDataList, { orientation, groupByDate: true });
 
-  for (const o of orders) {
-    const pages = buildNota({
-      settings,
-      order: o,
-      customer: o.customer,
-      creatorName: o.creator_name || "Designer",
-      items: itemsByOrderId.get(o.id) ?? [],
-      printedAt: now,
-    });
-    allPages.push(...pages);
-  }
-
-  const filename = `Semua-Nota-Faktur-${start ?? "all"}_sd_${end ?? "all"}-${orientation}.pdf`;
+  const payTag = pay && pay !== "semua" ? `-${pay}` : "";
+  const filename = `Semua-Invoice${payTag}-${start ?? "all"}_sd_${end ?? "all"}-${orientation}.pdf`;
   const logo = await getNotaLogo();
   const buf = await renderToBuffer(
     NotaPdf({ pages: allPages, title: filename, orientation, logoSrc: logo.custom ? logo.src : undefined })

@@ -1,137 +1,216 @@
 "use client";
 
-import { useState } from "react";
-import { NOTA_H, NOTA_W, type NotaPage, type NotaText } from "@/lib/nota-layout";
+import { useMemo, useState } from "react";
+import { Monitor, Printer, FileText } from "lucide-react";
+import {
+  buildBatchNota,
+  buildNota,
+  getPaperDimensions,
+  type NotaData,
+  type NotaOrientation,
+  type NotaPage,
+} from "@/lib/nota-layout";
 import { NOTA_LOGO } from "@/lib/nota-logo";
 
-// Arial/Helvetica: ascent 0.905, descent 0.212. Dengan line-height 1.2, baseline = 0.9465 em dari atas kotak.
-const BASELINE = 0.9465;
-const pt = (n: number) => `${n}pt`;
+// Konversi pt -> CSS px (96 dpi / 72 pt) agar tampilan web identik dengan PDF
+const PX_PER_PT = 96 / 72;
 
-function textStyle(t: NotaText): React.CSSProperties {
-  const w = t.maxWidth ?? (t.align === "right" ? 220 : undefined);
-  return {
-    position: "absolute",
-    top: pt(t.y - BASELINE * t.size),
-    left: pt(t.align === "right" ? t.x - (w ?? 0) : t.x),
-    width: w ? pt(w) : undefined,
-    textAlign: t.align ?? "left",
-    fontSize: pt(t.size),
-    lineHeight: 1.2,
-    fontWeight: t.bold ? 700 : 400,
-    whiteSpace: "pre",
-    overflow: t.maxWidth ? "hidden" : undefined,
-    textOverflow: t.maxWidth ? "ellipsis" : undefined,
-  };
-}
+type NotaHtmlProps = {
+  pages?: NotaPage[];
+  data?: NotaData;
+  batchData?: NotaData[];
+  groupByDate?: boolean;
+  logoSrc?: string;
+};
 
-const PORTRAIT_SCALE = 0.817;
+export function NotaHtml({ pages, data, batchData, groupByDate = true, logoSrc }: NotaHtmlProps) {
+  const [orientation, setOrientation] = useState<NotaOrientation>("landscape");
 
-export function NotaHtml({ pages, logoSrc }: { pages: NotaPage[]; logoSrc?: string }) {
-  const [orientation, setOrientation] = useState<"landscape" | "portrait">("landscape");
+  const activePages = useMemo(() => {
+    if (batchData) {
+      return buildBatchNota(batchData, { orientation, groupByDate });
+    }
+    if (data) {
+      return buildNota(data, orientation);
+    }
+    return pages ?? [];
+  }, [batchData, data, pages, orientation, groupByDate]);
+
+  const dims = getPaperDimensions(orientation);
+  const logo = logoSrc ?? NOTA_LOGO;
+
+  const printCss = useMemo(() => {
+    if (orientation === "portrait") {
+      return `
+        @media print {
+          @page { size: A4 portrait; margin: 3mm; }
+          .nota-page {
+            width: ${dims.width}pt !important;
+            height: ${dims.height}pt !important;
+            margin: 0 auto !important;
+            transform: scale(0.96) !important;
+            transform-origin: top center !important;
+            margin-bottom: -33pt !important;
+          }
+          .nota-page span { color: #000 !important; }
+        }
+      `;
+    }
+    if (orientation === "dotmatrix11") {
+      return `
+        @media print {
+          @page { size: 9.5in 11in; margin: 3mm; }
+          .nota-page {
+            width: ${dims.width}pt !important;
+            height: ${dims.height}pt !important;
+            margin: 0 auto !important;
+            transform: none !important;
+          }
+          .nota-page span { color: #000 !important; }
+        }
+      `;
+    }
+    return `
+      @media print {
+        @page { size: 9.5in 5.5in; margin: 2mm; }
+        .nota-page {
+          width: ${dims.width}pt !important;
+          height: ${dims.height}pt !important;
+          margin: 0 auto !important;
+          transform: none !important;
+        }
+        .nota-page span { color: #000 !important; }
+      }
+    `;
+  }, [orientation, dims.width, dims.height]);
 
   return (
-    <div>
-      {/* Selector Pratinjau Landscape vs Portrait (Hanya di layar, tidak tercetak) */}
-      <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white p-3 shadow-2xs">
-        <div className="text-xs text-slate-600">
-          <span className="font-bold text-slate-900">Format Pratinjau Layar: </span>
-          <span>
-            {orientation === "landscape"
-              ? "Landscape (Continuous Form 9.5 × 5.5 inci)"
-              : "Portrait (A4 Tegak Pas Fit)"}
-          </span>
+    <div className="space-y-4">
+      <style>{printCss}</style>
+
+      {/* Toolbar Pilih Ukuran Kertas Cetak */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-slate-600">Ukuran Kertas &amp; Print:</span>
+          <div className="inline-flex flex-wrap rounded-md border border-slate-200 bg-slate-100 p-0.5">
+            <button
+              type="button"
+              onClick={() => setOrientation("landscape")}
+              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition cursor-pointer ${
+                orientation === "landscape"
+                  ? "bg-white text-blue-700 shadow-2xs font-bold"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Monitor className="h-3.5 w-3.5" />
+              Continuous 9.5×5.5&quot;
+            </button>
+            <button
+              type="button"
+              onClick={() => setOrientation("dotmatrix11")}
+              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition cursor-pointer ${
+                orientation === "dotmatrix11"
+                  ? "bg-white text-blue-700 shadow-2xs font-bold"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Dot Matrix 9.5×11&quot;
+            </button>
+            <button
+              type="button"
+              onClick={() => setOrientation("portrait")}
+              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition cursor-pointer ${
+                orientation === "portrait"
+                  ? "bg-white text-blue-700 shadow-2xs font-bold"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              A4 Portrait
+            </button>
+          </div>
         </div>
-        <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
-          <button
-            type="button"
-            onClick={() => setOrientation("landscape")}
-            className={`px-3 py-1 text-xs font-semibold rounded-md transition cursor-pointer ${
-              orientation === "landscape"
-                ? "bg-white text-blue-700 shadow-2xs font-bold"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Landscape (Form Asli)
-          </button>
-          <button
-            type="button"
-            onClick={() => setOrientation("portrait")}
-            className={`px-3 py-1 text-xs font-semibold rounded-md transition cursor-pointer ${
-              orientation === "portrait"
-                ? "bg-white text-blue-700 shadow-2xs font-bold"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Portrait (A4 Fit)
-          </button>
-        </div>
+        <span className="text-[11px] text-slate-500">
+          {orientation === "portrait"
+            ? `A4 Tegak (595 × 842 pt · ${activePages.length} lembar)`
+            : orientation === "dotmatrix11"
+              ? `Dot Matrix Epson LX-310 (9.5 × 11" · ${activePages.length} lembar)`
+              : `Continuous Form (9.5 × 5.5" · ${activePages.length} lembar)`}
+        </span>
       </div>
 
-      {/* Pages Render */}
-      <div className="space-y-6">
-        {pages.map((p, i) => (
-          <div
-            key={i}
-            className={`mx-auto transition-all ${
-              orientation === "portrait"
-                ? "nota-portrait-preview w-[595pt] min-h-[842pt] bg-white py-6 px-4 rounded-xl shadow-md border border-slate-200"
-                : ""
-            }`}
-          >
+      {/* Render Lembar Nota */}
+      <div className="space-y-4">
+        {activePages.map((p, i) => {
+          const pw = p.width ?? dims.width;
+          const ph = p.height ?? dims.height;
+          return (
             <div
+              key={i}
               className="nota-scale-box mx-auto"
-              style={
-                orientation === "portrait"
-                  ? {
-                      width: pt(NOTA_W * PORTRAIT_SCALE),
-                      height: pt(NOTA_H * PORTRAIT_SCALE),
-                      overflow: "hidden",
-                    }
-                  : undefined
-              }
+              style={{
+                width: `${pw}pt`,
+                height: `${ph}pt`,
+              }}
             >
               <div
-                className="nota-page mx-auto"
+                className={`nota-page bg-white relative ${orientation === "portrait" ? "shadow-md border border-slate-200" : ""}`}
                 style={{
-                  width: pt(NOTA_W),
-                  height: pt(NOTA_H),
-                  fontFamily: 'Arial, "Liberation Sans", Arimo, Helvetica, sans-serif',
-                  transform: orientation === "portrait" ? `scale(${PORTRAIT_SCALE})` : undefined,
-                  transformOrigin: orientation === "portrait" ? "top left" : undefined,
+                  width: `${pw}pt`,
+                  height: `${ph}pt`,
                 }}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={logoSrc ?? NOTA_LOGO}
-                  alt="Logo"
-                  style={{
-                    position: "absolute",
-                    left: pt(p.logo.x),
-                    top: pt(p.logo.y),
-                    width: pt(p.logo.w),
-                    height: pt(p.logo.h),
-                    // Logo upload: jaga proporsi (tidak gepeng), rata kiri di kotak logo
-                    ...(logoSrc ? { objectFit: "contain" as const, objectPosition: "left center" } : {}),
-                  }}
-                />
-                {p.lines.map((l, j) => (
-                  <div
-                    key={`l${j}`}
+                {p.showLogo !== false && logo && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={logo}
+                    alt=""
                     style={{
                       position: "absolute",
-                      left: pt(l.x1),
-                      top: pt(l.y - 0.25),
-                      width: pt(l.x2 - l.x1),
-                      borderTop: `0.5pt solid ${l.color}`,
+                      left: `${p.logo.x}pt`,
+                      top: `${p.logo.y}pt`,
+                      width: `${p.logo.w}pt`,
+                      height: `${p.logo.h}pt`,
+                    }}
+                  />
+                )}
+                {p.lines.map((l, j) => (
+                  <div
+                    key={j}
+                    style={{
+                      position: "absolute",
+                      left: `${l.x1}pt`,
+                      top: `${l.y}pt`,
+                      width: `${l.x2 - l.x1}pt`,
+                      height: "0.7pt",
+                      background: l.color,
                     }}
                   />
                 ))}
-                {p.texts.map((t, j) => (
-                  <span key={`t${j}`} style={textStyle(t)}>
-                    {t.text}
-                  </span>
-                ))}
+                {p.texts.map((t, j) => {
+                  const base: React.CSSProperties = {
+                    position: "absolute",
+                    top: `${t.y - t.size * 0.88}pt`,
+                    fontSize: `${t.size * PX_PER_PT}px`,
+                    lineHeight: 1.05,
+                    fontWeight: t.bold ? 700 : 400,
+                    whiteSpace: "nowrap",
+                    overflow: t.maxWidth ? "hidden" : undefined,
+                  };
+                  if (t.align === "right") {
+                    base.right = `${pw - t.x}pt`;
+                    if (t.maxWidth) base.maxWidth = `${t.maxWidth}pt`;
+                  } else {
+                    base.left = `${t.x}pt`;
+                    if (t.maxWidth) base.maxWidth = `${t.maxWidth}pt`;
+                  }
+                  return (
+                    <span key={j} style={base}>
+                      {t.text}
+                    </span>
+                  );
+                })}
                 {p.watermark && (
                   <div
                     style={{
@@ -141,25 +220,20 @@ export function NotaHtml({ pages, logoSrc }: { pages: NotaPage[]; logoSrc?: stri
                       alignItems: "center",
                       justifyContent: "center",
                       pointerEvents: "none",
+                      overflow: "hidden",
                     }}
                   >
                     <div
                       style={{
-                        fontSize: "64pt",
+                        transform: "rotate(-22deg)",
+                        fontSize: "78pt",
                         fontWeight: 900,
-                        letterSpacing: "6px",
-                        color:
-                          p.watermark === "LUNAS"
-                            ? "rgb(5 150 105 / 0.25)"
-                            : "rgb(225 29 72 / 0.22)",
-                        border:
-                          p.watermark === "LUNAS"
-                            ? "6px solid rgb(5 150 105 / 0.3)"
-                            : "6px solid rgb(225 29 72 / 0.25)",
-                        borderRadius: "14px",
-                        padding: "4px 28px",
-                        transform: "rotate(-16deg)",
-                        textTransform: "uppercase",
+                        letterSpacing: "10pt",
+                        color: "rgba(225, 29, 72, 0.14)",
+                        border: "6pt solid rgba(225, 29, 72, 0.18)",
+                        padding: "6pt 28pt",
+                        borderRadius: "10pt",
+                        userSelect: "none",
                       }}
                     >
                       {p.watermark}
@@ -168,8 +242,8 @@ export function NotaHtml({ pages, logoSrc }: { pages: NotaPage[]; logoSrc?: stri
                 )}
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

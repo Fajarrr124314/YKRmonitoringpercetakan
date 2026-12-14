@@ -1,10 +1,13 @@
-import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
-import { NOTA_H, NOTA_W, type NotaPage } from "@/lib/nota-layout";
+// Komponen @react-pdf/renderer yang merender hasil NotaPage.
+import { Document, Font, Image as PdfImage, Line, Page, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
+import { getPaperDimensions, NOTA_H, NOTA_W, type NotaOrientation, type NotaPage } from "@/lib/nota-layout";
 import { NOTA_LOGO } from "@/lib/nota-logo";
 
-// Jarak dari atas kotak teks ke baseline (x ukuran font) untuk Helvetica di react-pdf, line-height 1.2.
-// Dikalibrasi terhadap PDF asli (lihat tests/nota.test.ts).
-export const PDF_BASELINE = 0.9;
+Font.registerHyphenationCallback((w) => [w]);
+
+const s = StyleSheet.create({
+  page: { backgroundColor: "#fff", fontFamily: "Helvetica", color: "#000" },
+});
 
 export function NotaPdf({
   pages,
@@ -14,108 +17,116 @@ export function NotaPdf({
 }: {
   pages: NotaPage[];
   title: string;
-  orientation?: "landscape" | "portrait";
-  /** Logo upload (data URI). Kosong = logo bawaan. */
+  orientation?: NotaOrientation;
   logoSrc?: string;
 }) {
-  const isPortrait = orientation === "portrait";
-
-  // Dimensi A4 Portrait: 595.28 pt x 841.89 pt
-  // Nota Continuous Form Asli: 684 pt x 396 pt
-  // Di A4 Portrait, kita scale sebesar 0.817 agar lebar 684pt menjadi 558.8pt (pas di tengah A4 dengan margin 18pt)
-  const scale = isPortrait ? 0.817 : 1.0;
-  const offsetX = isPortrait ? (595.28 - NOTA_W * scale) / 2 : 0;
-  const offsetY = isPortrait ? 36 : 0;
+  const logo = logoSrc ?? NOTA_LOGO;
+  const fallbackDims = getPaperDimensions(orientation);
 
   return (
-    <Document title={title} creator="Monitoring Percetakan" producer="Monitoring Percetakan">
-      {pages.map((p, i) => (
-        <Page
-          key={i}
-          size={isPortrait ? "A4" : [NOTA_W, NOTA_H]}
-          orientation={isPortrait ? "portrait" : "landscape"}
-          style={{ fontFamily: "Helvetica", color: "#000000" }}
-        >
-          {/* Logo */}
-          {/* eslint-disable-next-line jsx-a11y/alt-text */}
-          <Image
-            src={logoSrc ?? NOTA_LOGO}
-            style={{
-              position: "absolute",
-              left: p.logo.x * scale + offsetX,
-              top: p.logo.y * scale + offsetY,
-              width: p.logo.w * scale,
-              height: p.logo.h * scale,
-              // Logo upload: jaga proporsi (tidak gepeng), rata kiri di kotak logo
-              ...(logoSrc ? { objectFit: "contain", objectPosition: "left center" } : {}),
-            }}
-          />
+    <Document title={title}>
+      {pages.map((p, i) => {
+        const pageW = p.width ?? fallbackDims.width;
+        const pageH = p.height ?? fallbackDims.height;
 
-          {/* Garis-garis tabel */}
-          {p.lines.map((l, j) => (
-            <View
-              key={`l${j}`}
-              style={{
-                position: "absolute",
-                left: l.x1 * scale + offsetX,
-                top: (l.y - 0.25) * scale + offsetY,
-                width: (l.x2 - l.x1) * scale,
-                borderTopWidth: 0.5 * scale,
-                borderTopColor: l.color,
-                borderTopStyle: "solid",
-              }}
-            />
-          ))}
+        // Jika orientation === "portrait" tetapi page berasal dari dimensi native A4 (595x842), tidak perlu di-shrink
+        const isLegacyLandscapeOnPortrait = orientation === "portrait" && pageW === NOTA_W;
+        const targetW = isLegacyLandscapeOnPortrait ? 595.28 : pageW;
+        const targetH = isLegacyLandscapeOnPortrait ? 841.89 : pageH;
+        const scale = isLegacyLandscapeOnPortrait ? 0.817 : 1.0;
+        const offsetX = isLegacyLandscapeOnPortrait ? (595.28 - NOTA_W * scale) / 2 : 0;
+        const offsetY = isLegacyLandscapeOnPortrait ? 36 : 0;
 
-          {/* Teks Nota */}
-          {p.texts.map((t, j) => {
-            const rawW = t.maxWidth ?? (t.align === "right" ? 220 : NOTA_W - t.x - 4);
-            const w = rawW * scale;
-            const tx = t.x * scale + offsetX;
-            const ty = t.y * scale + offsetY;
-            const tSize = t.size * scale;
-
-            return (
-              <Text
-                key={`t${j}`}
-                hyphenationCallback={(word) => [word]}
+        return (
+          <Page
+            key={i}
+            size={orientation === "portrait" ? "A4" : [pageW || NOTA_W, pageH || NOTA_H]}
+            style={s.page}
+          >
+            {p.showLogo !== false && logo && (
+              <PdfImage
+                src={logo}
                 style={{
                   position: "absolute",
-                  top: ty - PDF_BASELINE * tSize,
-                  left: t.align === "right" ? tx - w : tx,
-                  width: w,
-                  fontSize: tSize,
-                  lineHeight: 1.2,
-                  fontFamily: t.bold ? "Helvetica-Bold" : "Helvetica",
-                  textAlign: t.align ?? "left",
+                  left: offsetX + p.logo.x * scale,
+                  top: offsetY + p.logo.y * scale,
+                  width: p.logo.w * scale,
+                  height: p.logo.h * scale,
+                }}
+              />
+            )}
+            <Svg
+              width={targetW - 1}
+              height={targetH - 1}
+              style={{ position: "absolute", left: 0, top: 0 }}
+            >
+              {p.lines.map((l, j) => (
+                <Line
+                  key={j}
+                  x1={offsetX + l.x1 * scale}
+                  x2={offsetX + l.x2 * scale}
+                  y1={offsetY + l.y * scale}
+                  y2={offsetY + l.y * scale}
+                  stroke={l.color}
+                  strokeWidth={0.75 * scale}
+                />
+              ))}
+            </Svg>
+            {p.texts.map((t, j) => {
+              const fontSize = t.size * scale;
+              const isRight = t.align === "right";
+              return (
+                <Text
+                  key={j}
+                  style={{
+                    position: "absolute",
+                    top: offsetY + (t.y - t.size * 0.88) * scale,
+                    fontSize,
+                    fontFamily: t.bold ? "Helvetica-Bold" : "Helvetica",
+                    left: isRight ? offsetX + (t.x - (t.maxWidth ?? 120)) * scale : offsetX + t.x * scale,
+                    ...(isRight
+                      ? { width: (t.maxWidth ?? 120) * scale, textAlign: "right" as const }
+                      : t.maxWidth
+                        ? { width: t.maxWidth * scale }
+                        : {}),
+                  }}
+                >
+                  {t.text}
+                </Text>
+              );
+            })}
+            {p.watermark && (
+              <View
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}
               >
-                {t.text}
-              </Text>
-            );
-          })}
-
-          {/* Watermark LUNAS */}
-          {p.watermark && (
-            <Text
-              style={{
-                position: "absolute",
-                top: (NOTA_H / 2 - 50) * scale + offsetY,
-                left: offsetX,
-                width: NOTA_W * scale,
-                textAlign: "center",
-                fontSize: 80 * scale,
-                fontFamily: "Helvetica-Bold",
-                color: "#e11d48",
-                opacity: 0.22,
-                transform: "rotate(-18deg)",
-              }}
-            >
-              {p.watermark}
-            </Text>
-          )}
-        </Page>
-      ))}
+                <Text
+                  style={{
+                    transform: "rotate(-22deg)",
+                    fontSize: 72 * scale,
+                    fontFamily: "Helvetica-Bold",
+                    letterSpacing: 8 * scale,
+                    color: "#e11d48",
+                    opacity: 0.16,
+                    border: `${5 * scale} solid #e11d48`,
+                    padding: `${6 * scale} ${26 * scale}`,
+                    borderRadius: 8 * scale,
+                  }}
+                >
+                  {p.watermark}
+                </Text>
+              </View>
+            )}
+          </Page>
+        );
+      })}
     </Document>
   );
 }
