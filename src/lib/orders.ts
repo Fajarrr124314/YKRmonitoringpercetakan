@@ -1,5 +1,6 @@
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
+import { wibEndIso, wibStartIso } from "@/lib/cycles";
 import type { NotaData } from "@/lib/nota-layout";
 import type { OrderItem, OrderWithRefs, Settings } from "@/lib/types";
 
@@ -42,8 +43,8 @@ export async function getPeriodOrdersFull(supabase: Client, startDate: string, e
   const { data: ordersData } = await supabase
     .from("orders")
     .select("*, customer:customers(name, address, city, province, phone)")
-    .gte("order_date", startDate)
-    .lte("order_date", endDate)
+    .gte("order_date", wibStartIso(startDate))
+    .lte("order_date", wibEndIso(endDate))
     .neq("status", "batal")
     .neq("status", "draft")
     .order("order_date", { ascending: true });

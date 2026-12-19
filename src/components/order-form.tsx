@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { itemArea, itemSubtotal, orderTotals } from "@/lib/pricing";
 import { money, rupiah } from "@/lib/format";
+import { getBillingCycle, isOrderArchived } from "@/lib/cycles";
 import type { BudgetUsage, Customer, FormState, OrderStatus, Product } from "@/lib/types";
 
 export type DimensionUnit = "cm" | "m" | "mm";
@@ -270,6 +271,15 @@ export function OrderForm({
         <div className="md:col-span-3">
           <label className="label">Tanggal order</label>
           <input type="datetime-local" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} required className="input" />
+          {orderDate && (() => {
+            const targetCycle = getBillingCycle(orderDate);
+            const archived = isOrderArchived(orderDate);
+            return (
+              <p className={`mt-1 text-[11px] font-medium ${archived ? "text-amber-700" : "text-indigo-600"}`}>
+                Masuk siklus: <b>{targetCycle.label}</b>{archived ? " (Otomatis Arsip)" : ""}
+              </p>
+            );
+          })()}
         </div>
         <div className="md:col-span-3">
           <label className="label">Estimasi selesai</label>

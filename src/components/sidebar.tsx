@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CalendarClock,
+  Archive,
   Menu,
   X,
   MoreHorizontal,
@@ -25,6 +26,7 @@ import { switchPartnerAction } from "@/app/actions/partners";
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/orders", label: "Order & Nota", icon: FileText },
+  { href: "/arsip", label: "Arsip 15 Hari", icon: Archive },
   { href: "/orders/new", label: "Order Baru", icon: PlusCircle, highlight: true },
   { href: "/pelanggan", label: "Pelanggan", icon: Users },
   { href: "/harga", label: "Daftar Harga", icon: Tag },

@@ -12,7 +12,7 @@ import { PrintButton } from "@/components/print-button";
 import { PdfExportMenu } from "@/components/pdf-export-menu";
 import { NotaHtml } from "@/components/nota-html";
 import { buildBatchNota, type NotaData } from "@/lib/nota-layout";
-import { getBillingCycle } from "@/lib/cycles";
+import { getBillingCycle, wibEndIso, wibStartIso } from "@/lib/cycles";
 import { getActivePartner } from "@/lib/partners";
 import { getNotaLogo, notaLogoHtmlSrc } from "@/lib/nota-logo-store";
 import {
@@ -48,8 +48,12 @@ export default async function OrdersPage({
   const from = (pageNo - 1) * pageSize;
 
   const activePartner = await getActivePartner();
+  const currentCycle = getBillingCycle(new Date(), new Date());
+  const isCustomRange = Boolean(start || end);
+  const effectiveStart = start || currentCycle.startDate;
+  const effectiveEnd = end || currentCycle.endDate;
 
-  // Query order sesuai filter
+  // Query order sesuai filter (default: hanya Siklus 15 Hari berjalan; periode lama otomatis masuk Arsip)
   let query = supabase
     .from("orders")
     .select("*, customer:customers(name, address, city, province, phone)", { count: "exact" })
@@ -57,8 +61,8 @@ export default async function OrdersPage({
 
   if (activePartner) query = query.eq("customer_id", activePartner.id);
   if (status && status !== "semua") query = query.eq("status", status);
-  if (start) query = query.gte("order_date", start);
-  if (end) query = query.lte("order_date", end);
+  query = query.gte("order_date", wibStartIso(effectiveStart));
+  query = query.lte("order_date", wibEndIso(effectiveEnd));
   if (q.trim()) {
     const clean = q.trim().replace(/[%_,()]/g, "");
     query = query.or(`order_no.ilike.%${clean}%,title.ilike.%${clean}%,creator_name.ilike.%${clean}%`);
@@ -146,9 +150,6 @@ export default async function OrdersPage({
       ? buildBatchNota(batchNotaData, { orientation: "landscape", groupByDate: true })
       : [];
 
-  // Quick 15-day preset
-  const currentCycle = getBillingCycle(new Date(), new Date());
-
   const statuses: (OrderStatus | "semua")[] = ["semua", "draft", "masuk", "produksi", "finishing", "selesai", "batal"];
 
   const makeOrdersHref = (overrides: Record<string, string | number | undefined>) => {
@@ -179,7 +180,21 @@ export default async function OrdersPage({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Order &amp; Nota</h1>
           <p className="text-sm text-slate-500">
-            Daftar order cetak, rincian biaya, faktur nota, dan cetak massal continuous form.
+            {isCustomRange ? (
+              <>
+                Menampilkan rentang <b>{effectiveStart}</b> s/d <b>{effectiveEnd}</b>.{" "}
+                <Link href="/orders" className="text-blue-600 font-semibold hover:underline">
+                  Kembali ke Siklus Aktif ({currentCycle.label})
+                </Link>
+              </>
+            ) : (
+              <>
+                Siklus Aktif: <b>{currentCycle.label}</b> · Order lewat 15 hari otomatis masuk ke{" "}
+                <Link href="/arsip" className="text-indigo-600 font-semibold hover:underline">
+                  Arsip 15 Hari &rarr;
+                </Link>
+              </>
+            )}
           </p>
         </div>
 
@@ -206,8 +221,8 @@ export default async function OrdersPage({
                 batchParams={{
                   status: status && status !== "semua" ? status : undefined,
                   pay: payFilter !== "semua" ? payFilter : undefined,
-                  start,
-                  end,
+                  start: effectiveStart,
+                  end: effectiveEnd,
                   q,
                 }}
                 label="Batch PDF"
@@ -281,17 +296,17 @@ export default async function OrdersPage({
           </div>
           <div className="mt-2 flex items-center gap-1.5">
             <Link
-              href={makeOrdersHref({ start: currentCycle.startDate, end: currentCycle.endDate })}
-              className="text-[11px] font-bold text-blue-700 hover:text-blue-800 hover:underline"
+              href="/arsip"
+              className="text-[11px] font-bold text-indigo-700 hover:text-indigo-800 hover:underline"
             >
-              Filter Periode Ini &rarr;
+              Lihat Arsip &amp; Bulanan &rarr;
             </Link>
-            {(start || end) && (
+            {isCustomRange && (
               <Link
                 href={makeOrdersHref({ start: "", end: "" })}
                 className="text-[11px] text-slate-500 hover:text-slate-800 ml-auto underline"
               >
-                Reset Filter
+                Reset Siklus
               </Link>
             )}
           </div>
@@ -356,9 +371,9 @@ export default async function OrdersPage({
           <input type="hidden" name="status" value={status ?? "semua"} />
           <input type="hidden" name="pay" value={payFilter} />
           <input type="hidden" name="view" value={view} />
-          <input type="date" name="start" defaultValue={start} className="input max-w-[130px] text-xs py-1" />
+          <input type="date" name="start" defaultValue={effectiveStart} className="input max-w-[130px] text-xs py-1" />
           <span className="text-slate-400">s/d</span>
-          <input type="date" name="end" defaultValue={end} className="input max-w-[130px] text-xs py-1" />
+          <input type="date" name="end" defaultValue={effectiveEnd} className="input max-w-[130px] text-xs py-1" />
           <button className="btn btn-sm">Terapkan</button>
         </form>
       </div>
@@ -419,8 +434,8 @@ export default async function OrdersPage({
                 batchParams={{
                   status: status && status !== "semua" ? status : undefined,
                   pay: payFilter !== "semua" ? payFilter : undefined,
-                  start,
-                  end,
+                  start: effectiveStart,
+                  end: effectiveEnd,
                   q,
                 }}
                 label="Download PDF"

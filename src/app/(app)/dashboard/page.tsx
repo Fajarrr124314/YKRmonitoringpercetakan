@@ -7,7 +7,7 @@ import type { OrderStatus, OrderWithRefs } from "@/lib/types";
 import { StatusBadge } from "@/components/status-badge";
 import { StatusSelect } from "@/components/status-select";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
-import { calculateDashboardFinancials } from "@/lib/cycles";
+import { calculateDashboardFinancials, getBillingCycle, toJakartaDateKey, wibEndIso, wibStartIso } from "@/lib/cycles";
 import { OrderActionsMenu } from "@/components/order-actions-menu";
 import { CycleSettleButton } from "@/components/cycle-settle-button";
 import { getActivePartner } from "@/lib/partners";
@@ -24,7 +24,7 @@ import {
   AlertCircle,
   ChevronRight,
   Receipt,
-  Layers,
+  Archive,
 } from "lucide-react";
 
 export const metadata: Metadata = { title: "Dashboard Monitoring" };
@@ -32,11 +32,14 @@ export const metadata: Metadata = { title: "Dashboard Monitoring" };
 export default async function DashboardPage() {
   const supabase = await createClient();
   const activePartner = await getActivePartner();
+  const activeCycleMeta = getBillingCycle(new Date(), new Date());
 
   let recentQuery = supabase
     .from("orders")
     .select("*, customer:customers(name, city)")
-    .order("created_at", { ascending: false })
+    .gte("order_date", wibStartIso(activeCycleMeta.startDate))
+    .lte("order_date", wibEndIso(activeCycleMeta.endDate))
+    .order("order_date", { ascending: false })
     .limit(15);
 
   let activeOrdersQuery = supabase
@@ -67,7 +70,7 @@ export default async function DashboardPage() {
   // Hitung metrik siklus 15 harian, bulanan, dan tahunan
   const financials = calculateDashboardFinancials(allActiveOrders);
 
-  // Hitung status order saat ini
+  // Hitung status order pada siklus 15 hari aktif saat ini (otomatis reset tiap 15 hari)
   const counts: Record<OrderStatus, number> = {
     draft: 0,
     masuk: 0,
@@ -77,7 +80,10 @@ export default async function DashboardPage() {
     batal: 0,
   };
   for (const o of allActiveOrders) {
-    if (o.status in counts) counts[o.status] = (counts[o.status] ?? 0) + 1;
+    const key = toJakartaDateKey(o.order_date);
+    if (key >= activeCycleMeta.startDate && key <= activeCycleMeta.endDate && o.status in counts) {
+      counts[o.status] = (counts[o.status] ?? 0) + 1;
+    }
   }
 
   const statCards: {
@@ -281,7 +287,7 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        {/* Card 4: Total Belum Terbayar (Outstanding) */}
+        {/* Card 4: Belum Terbayar Siklus Aktif (Reset tiap 15 hari; tagihan lama masuk Arsip) */}
         <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs hover:border-slate-300 transition">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -289,29 +295,41 @@ export default async function DashboardPage() {
                 <CreditCard className="h-4 w-4" />
               </div>
               <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                Belum Terbayar
+                Belum Lunas Siklus Ini
               </span>
             </div>
-            {financials.totalOutstanding > 0 && (
+            {financials.currentCycle.unpaid > 0 && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
                 <AlertCircle className="h-3 w-3" />
-                Unpaid
+                Aktif
               </span>
             )}
           </div>
 
           <div className="mt-3">
             <div className="text-2xl font-extrabold tracking-tight text-amber-600">
-              {rupiah(financials.totalOutstanding)}
+              {rupiah(financials.currentCycle.unpaid)}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Total tagihan yang perlu diselesaikan
+              Tagihan periode {financials.currentCycle.label} (reset tiap 15 hari)
             </p>
           </div>
 
           <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
-            <span>Sistem Pembayaran:</span>
-            <span className="font-semibold text-indigo-600">Penagihan Berkala</span>
+            {financials.archivedUnpaid > 0 ? (
+              <Link
+                href="/arsip?pay=belum_lunas"
+                className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline"
+              >
+                <Archive className="h-3.5 w-3.5 shrink-0" />
+                <span>Arsip lama: {rupiah(financials.archivedUnpaid)} ({financials.archivedUnpaidCount}) &rarr;</span>
+              </Link>
+            ) : (
+              <>
+                <span>Status Arsip Lama:</span>
+                <span className="font-semibold text-emerald-600">Semua Lunas</span>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -364,10 +382,17 @@ export default async function DashboardPage() {
             {recentOrders.length === 0 ? (
               <div className="py-12 text-center">
                 <Inbox className="mx-auto h-8 w-8 text-slate-300" />
-                <p className="mt-2 text-sm text-slate-500">Belum ada order percetakan.</p>
-                <Link href="/orders/new" className="mt-3 inline-block text-xs font-semibold text-blue-600">
-                  + Buat Order Pertama
-                </Link>
+                <p className="mt-2 text-sm text-slate-500">
+                  Belum ada order di siklus berjalan ({financials.currentCycle.label}).
+                </p>
+                <div className="mt-3 flex items-center justify-center gap-4">
+                  <Link href="/orders/new" className="text-xs font-semibold text-blue-600 hover:underline">
+                    + Buat Order Baru
+                  </Link>
+                  <Link href="/arsip" className="text-xs font-semibold text-indigo-600 hover:underline">
+                    Lihat Arsip 15 Hari &rarr;
+                  </Link>
+                </div>
               </div>
             ) : (
               <>
@@ -547,17 +572,69 @@ export default async function DashboardPage() {
 
                     <div className="mt-2 pt-2 border-t border-slate-200/50 flex items-center justify-between text-[11px]">
                       <Link
-                        href={`/orders?start=${cycle.startDate}&end=${cycle.endDate}&view=nota`}
+                        href={cycle.isCurrent ? `/orders?start=${cycle.startDate}&end=${cycle.endDate}&view=nota` : `/arsip?tab=siklus&cycle=${cycle.id}`}
                         className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-700 hover:underline"
                       >
                         <Printer className="h-3 w-3" />
-                        <span>Cetak Semua Nota Periode Ini &rarr;</span>
+                        <span>{cycle.isCurrent ? "Cetak Invoice Periode Ini →" : "Buka di Arsip 15 Hari →"}</span>
                       </Link>
-                      <span className="text-slate-400">{cycle.orderCount} Faktur</span>
+                      <span className="text-slate-400">{cycle.orderCount} Order</span>
                     </div>
                   </div>
                 );
               })}
+            </div>
+          </div>
+
+          {/* Card Rekap Total Per Bulan (Reset Setiap Bulan) */}
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 text-emerald-600" />
+                <h2 className="font-bold text-slate-900">Rekap Total Per Bulan</h2>
+              </div>
+              <Link
+                href="/arsip?tab=bulanan"
+                className="text-xs font-semibold text-indigo-600 hover:underline"
+              >
+                Arsip Lengkap &rarr;
+              </Link>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Total otomatis reset per bulan. Klik bulan untuk melihat rincian &amp; cetak invoice:
+            </p>
+            <div className="mt-3 space-y-2">
+              {financials.recentMonths.length === 0 ? (
+                <div className="py-4 text-center text-xs text-slate-400">Belum ada transaksi bulanan.</div>
+              ) : (
+                financials.recentMonths.map((m) => (
+                  <Link
+                    key={m.id}
+                    href={`/arsip?tab=bulanan&month=${m.id}`}
+                    className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5 hover:bg-slate-100/70 transition"
+                  >
+                    <div>
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                        <span>{m.label}</span>
+                        {m.isCurrentMonth && (
+                          <span className="rounded-full bg-emerald-600 px-1.5 py-0.2 text-[9px] font-medium text-white">
+                            Bulan Ini
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {m.orderCount} order · S1: {rupiah(m.cycle1.total)} · S2: {rupiah(m.cycle2.total)}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-bold text-slate-900">{rupiah(m.total)}</div>
+                      <div className={`text-[10px] font-semibold ${m.unpaid > 0 ? "text-amber-700" : "text-emerald-700"}`}>
+                        {m.unpaid > 0 ? `Sisa ${rupiah(m.unpaid)}` : "Lunas"}
+                      </div>
+                    </div>
+                  </Link>
+                ))
+              )}
             </div>
           </div>
         </div>

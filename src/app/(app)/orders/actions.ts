@@ -8,6 +8,7 @@ import { fromLocalInput, rupiah } from "@/lib/format";
 import { itemSubtotal, orderTotals } from "@/lib/pricing";
 import { customerSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
+import { wibEndIso, wibStartIso } from "@/lib/cycles";
 import type { FormState, OrderStatus, Product } from "@/lib/types";
 
 const itemSchema = z.object({
@@ -224,6 +225,7 @@ export async function saveOrderAction(_prev: FormState, formData: FormData): Pro
   revalidatePath("/orders");
   revalidatePath(`/orders/${savedId}`);
   revalidatePath("/dashboard");
+  revalidatePath("/arsip");
   redirect(`/orders/${savedId}`);
 }
 
@@ -362,6 +364,7 @@ export async function quickSettleOrderAction(id: string, _prev: FormState, formD
   revalidatePath(`/orders/${id}`);
   revalidatePath("/orders");
   revalidatePath("/dashboard");
+  revalidatePath("/arsip");
   return { ok: "Status berhasil ditandai LUNAS!" };
 }
 
@@ -377,8 +380,8 @@ export async function settleCycleOrdersAction(startDate: string, endDate: string
   const { data: orders, error: fetchErr } = await supabase
     .from("orders")
     .select("id, total, down_payment, cash_paid, noncash_paid")
-    .gte("order_date", startDate)
-    .lte("order_date", endDate)
+    .gte("order_date", wibStartIso(startDate))
+    .lte("order_date", wibEndIso(endDate))
     .neq("status", "batal");
 
   if (fetchErr || !orders) return { error: "Gagal mengambil data order siklus" };
@@ -404,6 +407,7 @@ export async function settleCycleOrdersAction(startDate: string, endDate: string
 
   revalidatePath("/orders");
   revalidatePath("/dashboard");
+  revalidatePath("/arsip");
   return { ok: "Seluruh order dalam periode ini berhasil ditandai LUNAS!" };
 }
 

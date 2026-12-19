@@ -2,6 +2,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { createClient } from "@/lib/supabase/server";
 import { buildBatchNota, type NotaData, type NotaOrientation } from "@/lib/nota-layout";
 import { NotaPdf } from "@/lib/nota-pdf";
+import { wibEndIso, wibStartIso } from "@/lib/cycles";
 import { paymentInfo } from "@/lib/constants";
 import { getNotaLogo } from "@/lib/nota-logo-store";
 import { getActivePartnerId } from "@/lib/partners";
@@ -35,8 +36,8 @@ export async function GET(req: Request) {
   const activePartnerId = await getActivePartnerId();
   if (activePartnerId) query = query.eq("customer_id", activePartnerId);
 
-  if (start) query = query.gte("order_date", start);
-  if (end) query = query.lte("order_date", end);
+  if (start) query = query.gte("order_date", wibStartIso(start));
+  if (end) query = query.lte("order_date", wibEndIso(end));
   if (status && status !== "semua") query = query.eq("status", status);
   if (q?.trim()) {
     const clean = q.trim().replace(/[%_,()]/g, "");

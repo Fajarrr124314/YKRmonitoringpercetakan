@@ -21,6 +21,24 @@ export type CycleSummary = BillingCycle & {
   paid: number;
   unpaid: number;
   orderCount: number;
+  unpaidCount?: number;
+};
+
+export type MonthlySummary = {
+  id: string; // YYYY-MM
+  label: string; // e.g. "Desember 2026"
+  year: number;
+  monthIndex: number; // 0-11
+  startDate: string;
+  endDate: string;
+  total: number;
+  paid: number;
+  unpaid: number;
+  orderCount: number;
+  unpaidCount: number;
+  cycle1: CycleSummary;
+  cycle2: CycleSummary;
+  isCurrentMonth: boolean;
 };
 
 export type DashboardFinancials = {
@@ -41,8 +59,11 @@ export type DashboardFinancials = {
     unpaid: number;
     orderCount: number;
   };
-  totalOutstanding: number; // Total belum dibayar dari semua order
+  totalOutstanding: number; // Total belum dibayar dari semua order (kompatibilitas)
+  archivedUnpaid: number; // Tagihan belum lunas yang sudah masuk arsip (> 15 hari / siklus lalu)
+  archivedUnpaidCount: number;
   recentCycles: CycleSummary[];
+  recentMonths: MonthlySummary[];
 };
 
 const MONTH_NAMES = [
@@ -63,15 +84,54 @@ export function formatYMD(year: number, monthIndex: number, day: number): string
   return `${year}-${pad(monthIndex + 1)}-${pad(day)}`;
 }
 
+/** Mengonversi tanggal (Date, ISO string, atau YYYY-MM-DD) menjadi YYYY-MM-DD kalender Asia/Jakarta (WIB). */
+export function toJakartaDateKey(value: string | Date): string {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    // datetime-local tanpa offset (e.g. "2026-12-15T14:30") sudah merepresentasikan WIB
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+      return trimmed.slice(0, 10);
+    }
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) return trimmed.slice(0, 10);
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(parsed);
+  }
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(value);
+}
+
+/** Awal hari WIB (ISO +07:00) dari YYYY-MM-DD untuk filter timestamptz Supabase. */
+export function wibStartIso(ymd: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? `${ymd}T00:00:00+07:00` : ymd;
+}
+
+/** Akhir hari WIB (ISO +07:00) dari YYYY-MM-DD untuk filter timestamptz Supabase. */
+export function wibEndIso(ymd: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? `${ymd}T23:59:59.999+07:00` : ymd;
+}
+
+function ymdToParts(ymd: string): { year: number; monthIndex: number; day: number } {
+  const [y, m, d] = ymd.split("-").map((v) => parseInt(v, 10));
+  return { year: y, monthIndex: m - 1, day: d };
+}
+
 /**
- * Menghasilkan informasi siklus pembayaran 15 harian dari tanggal tertentu.
+ * Menghasilkan informasi siklus pembayaran 15 harian dari tanggal tertentu (WIB).
  * Periode 1: Tanggal 1 - 15
  * Periode 2: Tanggal 16 - Akhir Bulan
  */
-export function getBillingCycle(date: Date = new Date(), referenceNow: Date = new Date()): BillingCycle {
-  const year = date.getFullYear();
-  const monthIndex = date.getMonth();
-  const day = date.getDate();
+export function getBillingCycle(date: Date | string = new Date(), referenceNow: Date = new Date()): BillingCycle {
+  const { year, monthIndex, day } = ymdToParts(toJakartaDateKey(date));
   const monthName = MONTH_NAMES[monthIndex];
   const monthShort = MONTH_NAMES_SHORT[monthIndex];
 
@@ -83,22 +143,22 @@ export function getBillingCycle(date: Date = new Date(), referenceNow: Date = ne
 
   const startDate = formatYMD(year, monthIndex, startDay);
   const endDate = formatYMD(year, monthIndex, endDay);
-
   const id = `${year}-${pad(monthIndex + 1)}-${periodNumber}`;
 
-  // Cek apakah siklus ini adalah siklus berjalan relatif terhadap referenceNow
-  const refYear = referenceNow.getFullYear();
-  const refMonth = referenceNow.getMonth();
-  const refDay = referenceNow.getDate();
-  const isCurrent = refYear === year && refMonth === monthIndex && (refDay <= 15 ? 1 : 2) === periodNumber;
+  const refParts = ymdToParts(toJakartaDateKey(referenceNow));
+  const isCurrent =
+    refParts.year === year &&
+    refParts.monthIndex === monthIndex &&
+    (refParts.day <= 15 ? 1 : 2) === periodNumber;
 
   const totalDays = endDay - startDay + 1;
-  const dayProgress = isCurrent ? Math.max(1, Math.min(totalDays, refDay - startDay + 1)) : totalDays;
-  const daysRemaining = isCurrent ? Math.max(0, endDay - refDay) : 0;
+  const dayProgress = isCurrent ? Math.max(1, Math.min(totalDays, refParts.day - startDay + 1)) : totalDays;
+  const daysRemaining = isCurrent ? Math.max(0, endDay - refParts.day) : 0;
 
-  const label = periodNumber === 1
-    ? `01 - 15 ${monthShort} ${year}`
-    : `16 - ${lastDayOfMonth} ${monthShort} ${year}`;
+  const label =
+    periodNumber === 1
+      ? `01 - 15 ${monthShort} ${year}`
+      : `16 - ${lastDayOfMonth} ${monthShort} ${year}`;
 
   const shortLabel = `Siklus ${periodNumber} (${periodNumber === 1 ? "1-15" : `16-${lastDayOfMonth}`} ${monthShort})`;
 
@@ -120,41 +180,158 @@ export function getBillingCycle(date: Date = new Date(), referenceNow: Date = ne
 }
 
 /**
+ * Mengembalikan true jika order sudah lewat siklus 15 hari berjalan dan otomatis masuk Arsip.
+ */
+export function isOrderArchived(orderDate: string | Date, referenceNow: Date = new Date()): boolean {
+  const currentCycle = getBillingCycle(referenceNow, referenceNow);
+  return toJakartaDateKey(orderDate) < currentCycle.startDate;
+}
+
+/**
  * Menghasilkan daftar N siklus pembayaran 15 harian ke belakang
  */
 export function getRecentBillingCycles(count: number = 4, referenceNow: Date = new Date()): BillingCycle[] {
   const cycles: BillingCycle[] = [];
-  let currentRef = new Date(referenceNow.getTime());
+  const refParts = ymdToParts(toJakartaDateKey(referenceNow));
+  let currentRef = new Date(refParts.year, refParts.monthIndex, refParts.day, 12, 0, 0);
 
   for (let i = 0; i < count; i++) {
     const cycle = getBillingCycle(currentRef, referenceNow);
     cycles.push(cycle);
 
-    // Geser ke siklus sebelumnya
     if (cycle.periodNumber === 2) {
-      // Mundur ke tanggal 15 bulan yang sama
-      currentRef = new Date(cycle.year, cycle.monthIndex, 15);
+      currentRef = new Date(cycle.year, cycle.monthIndex, 15, 12, 0, 0);
     } else {
-      // Mundur ke akhir bulan sebelumnya
-      const prevMonthLastDate = new Date(cycle.year, cycle.monthIndex, 0);
-      currentRef = prevMonthLastDate;
+      currentRef = new Date(cycle.year, cycle.monthIndex, 0, 12, 0, 0);
     }
   }
 
   return cycles;
 }
 
+type OrderFinancialRow = Pick<Order, "total" | "down_payment" | "cash_paid" | "noncash_paid" | "order_date" | "status">;
+
+function summarizeCycleOrders(cycle: BillingCycle, orders: OrderFinancialRow[]): CycleSummary {
+  let tot = 0;
+  let pd = 0;
+  let count = 0;
+  let unpaidCount = 0;
+
+  for (const o of orders) {
+    const dateKey = toJakartaDateKey(o.order_date);
+    if (dateKey >= cycle.startDate && dateKey <= cycle.endDate) {
+      const total = Number(o.total) || 0;
+      const paid = (Number(o.down_payment) || 0) + (Number(o.cash_paid) || 0) + (Number(o.noncash_paid) || 0);
+      tot += total;
+      pd += paid;
+      count += 1;
+      if (total - paid > 0) unpaidCount += 1;
+    }
+  }
+
+  return {
+    ...cycle,
+    total: tot,
+    paid: pd,
+    unpaid: Math.max(0, tot - pd),
+    orderCount: count,
+    unpaidCount,
+  };
+}
+
 /**
- * Menghitung metrik finansial untuk Dashboard
+ * Mengelompokkan seluruh arsip siklus 15 harian (siklus yang sudah selesai) & rekap bulanan (reset per bulan).
+ */
+export function buildArchiveSummaries(
+  orders: OrderFinancialRow[],
+  referenceNow: Date = new Date()
+): { archivedCycles: CycleSummary[]; monthlySummaries: MonthlySummary[] } {
+  const activeOrders = orders.filter((o) => o.status !== "batal");
+  const currentCycle = getBillingCycle(referenceNow, referenceNow);
+  const refParts = ymdToParts(toJakartaDateKey(referenceNow));
+  const currentMonthId = `${refParts.year}-${pad(refParts.monthIndex + 1)}`;
+
+  const cycleMap = new Map<string, { meta: BillingCycle; rows: OrderFinancialRow[] }>();
+  const monthMap = new Map<string, { year: number; monthIndex: number; rows: OrderFinancialRow[] }>();
+
+  for (const o of activeOrders) {
+    const key = toJakartaDateKey(o.order_date);
+    const cycle = getBillingCycle(key, referenceNow);
+
+    // Arsip siklus: semua siklus yang sudah selesai (sebelum siklus aktif saat ini)
+    if (key < currentCycle.startDate) {
+      const entry = cycleMap.get(cycle.id) ?? { meta: cycle, rows: [] };
+      entry.rows.push(o);
+      cycleMap.set(cycle.id, entry);
+    }
+
+    const monthId = key.slice(0, 7);
+    const { year, monthIndex } = ymdToParts(key);
+    const mEntry = monthMap.get(monthId) ?? { year, monthIndex, rows: [] };
+    mEntry.rows.push(o);
+    monthMap.set(monthId, mEntry);
+  }
+
+  const archivedCycles: CycleSummary[] = Array.from(cycleMap.values())
+    .sort((a, b) => b.meta.startDate.localeCompare(a.meta.startDate))
+    .map(({ meta, rows }) => summarizeCycleOrders(meta, rows));
+
+  const monthlySummaries: MonthlySummary[] = Array.from(monthMap.entries())
+    .sort(([idA], [idB]) => idB.localeCompare(idA))
+    .map(([id, { year, monthIndex, rows }]) => {
+      const lastDay = new Date(year, monthIndex + 1, 0).getDate();
+      const startDate = formatYMD(year, monthIndex, 1);
+      const endDate = formatYMD(year, monthIndex, lastDay);
+
+      const c1Meta = getBillingCycle(formatYMD(year, monthIndex, 1), referenceNow);
+      const c2Meta = getBillingCycle(formatYMD(year, monthIndex, 16), referenceNow);
+      const cycle1 = summarizeCycleOrders(c1Meta, rows);
+      const cycle2 = summarizeCycleOrders(c2Meta, rows);
+
+      let total = 0;
+      let paid = 0;
+      let unpaidCount = 0;
+      for (const o of rows) {
+        const t = Number(o.total) || 0;
+        const p = (Number(o.down_payment) || 0) + (Number(o.cash_paid) || 0) + (Number(o.noncash_paid) || 0);
+        total += t;
+        paid += p;
+        if (t - p > 0) unpaidCount += 1;
+      }
+
+      return {
+        id,
+        label: `${MONTH_NAMES[monthIndex]} ${year}`,
+        year,
+        monthIndex,
+        startDate,
+        endDate,
+        total,
+        paid,
+        unpaid: Math.max(0, total - paid),
+        orderCount: rows.length,
+        unpaidCount,
+        cycle1,
+        cycle2,
+        isCurrentMonth: id === currentMonthId,
+      };
+    });
+
+  return { archivedCycles, monthlySummaries };
+}
+
+/**
+ * Menghitung metrik finansial untuk Dashboard (otomatis reset per 15 hari & per bulan)
  */
 export function calculateDashboardFinancials(
-  orders: Pick<Order, "total" | "down_payment" | "cash_paid" | "noncash_paid" | "order_date" | "status">[],
+  orders: OrderFinancialRow[],
   referenceNow: Date = new Date()
 ): DashboardFinancials {
   const activeOrders = orders.filter((o) => o.status !== "batal");
 
-  const currentYear = referenceNow.getFullYear();
-  const currentMonthIndex = referenceNow.getMonth();
+  const refParts = ymdToParts(toJakartaDateKey(referenceNow));
+  const currentYear = refParts.year;
+  const currentMonthIndex = refParts.monthIndex;
   const currentCycle = getBillingCycle(referenceNow, referenceNow);
 
   const monthStartStr = formatYMD(currentYear, currentMonthIndex, 1);
@@ -179,31 +356,34 @@ export function calculateDashboardFinancials(
   let yearOrderCount = 0;
 
   let totalOutstanding = 0;
+  let archivedUnpaid = 0;
+  let archivedUnpaidCount = 0;
 
   for (const o of activeOrders) {
-    const dateStr = o.order_date;
+    const dateKey = toJakartaDateKey(o.order_date);
     const total = Number(o.total) || 0;
     const paid = (Number(o.down_payment) || 0) + (Number(o.cash_paid) || 0) + (Number(o.noncash_paid) || 0);
     const unpaid = Math.max(0, total - paid);
 
-    // Akumulasi total belum lunas seluruhnya
     totalOutstanding += unpaid;
 
-    // Filter Tahun Ini
-    if (dateStr >= yearStartStr && dateStr <= yearEndStr) {
+    if (dateKey < currentCycle.startDate && unpaid > 0) {
+      archivedUnpaid += unpaid;
+      archivedUnpaidCount += 1;
+    }
+
+    if (dateKey >= yearStartStr && dateKey <= yearEndStr) {
       yearTotal += total;
       yearPaid += paid;
       yearOrderCount += 1;
     }
 
-    // Filter Bulan Ini
-    if (dateStr >= monthStartStr && dateStr <= monthEndStr) {
+    if (dateKey >= monthStartStr && dateKey <= monthEndStr) {
       monthTotal += total;
       monthPaid += paid;
       monthOrderCount += 1;
 
-      // Breakdown Siklus 1 vs Siklus 2
-      const dayNum = parseInt(dateStr.slice(8, 10), 10);
+      const dayNum = parseInt(dateKey.slice(8, 10), 10);
       if (dayNum <= 15) {
         cycle1Total += total;
       } else {
@@ -211,39 +391,16 @@ export function calculateDashboardFinancials(
       }
     }
 
-    // Filter Siklus 15 Hari Berjalan
-    if (dateStr >= currentCycle.startDate && dateStr <= currentCycle.endDate) {
+    if (dateKey >= currentCycle.startDate && dateKey <= currentCycle.endDate) {
       cycleTotal += total;
       cyclePaid += paid;
       cycleOrderCount += 1;
     }
   }
 
-  // Rekap beberapa siklus terakhir
   const recentCyclesMeta = getRecentBillingCycles(4, referenceNow);
-  const recentCycles: CycleSummary[] = recentCyclesMeta.map((cycle) => {
-    let tot = 0;
-    let pd = 0;
-    let count = 0;
-
-    for (const o of activeOrders) {
-      if (o.order_date >= cycle.startDate && o.order_date <= cycle.endDate) {
-        const total = Number(o.total) || 0;
-        const paid = (Number(o.down_payment) || 0) + (Number(o.cash_paid) || 0) + (Number(o.noncash_paid) || 0);
-        tot += total;
-        pd += paid;
-        count += 1;
-      }
-    }
-
-    return {
-      ...cycle,
-      total: tot,
-      paid: pd,
-      unpaid: Math.max(0, tot - pd),
-      orderCount: count,
-    };
-  });
+  const recentCycles: CycleSummary[] = recentCyclesMeta.map((cycle) => summarizeCycleOrders(cycle, activeOrders));
+  const { monthlySummaries } = buildArchiveSummaries(activeOrders, referenceNow);
 
   return {
     currentCycle: {
@@ -270,6 +427,9 @@ export function calculateDashboardFinancials(
       orderCount: yearOrderCount,
     },
     totalOutstanding,
+    archivedUnpaid,
+    archivedUnpaidCount,
     recentCycles,
+    recentMonths: monthlySummaries.slice(0, 4),
   };
 }
